@@ -71,6 +71,40 @@ function saveBlind(on: boolean) {
   }
 }
 
+const SETTINGS_KEY = "glovesize.validation.settings";
+const REMEMBERED = ["unit", "tool", "measuredBy", "operatorCode", "device", "lighting"] as const;
+
+/** The settings that stay the same from one participant to the next, remembered on this phone only (a convenience: the
+ *  form works the same without them). */
+function readSettings(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    const v = raw ? JSON.parse(raw) : null;
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings(form: Record<string, unknown>) {
+  try {
+    const out: Record<string, unknown> = {};
+    for (const k of REMEMBERED) out[k] = form[k];
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(out));
+  } catch {
+    /* storage unavailable: the settings simply reset on reload */
+  }
+}
+
+/** A plain guess at the device for a new phone ("Android phone", "iPhone"); the operator can correct it under More details. */
+function guessDevice(): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  if (/iPhone/i.test(ua)) return "iPhone";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/Android/i.test(ua)) return "Android phone";
+  return ua ? "Computer" : "";
+}
+
 const parseReadings = (f: { r1: string; r2: string; r3: string }) =>
   [f.r1, f.r2, f.r3].map(num).filter((v): v is number => v !== undefined && Number.isFinite(v));
 
@@ -104,17 +138,23 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
   // retakes can only follow the app's own rejections (docs/COMPARISON_STUDY_PROTOCOL.md).
   const [blind, setBlind] = useState(readBlind);
   const [token, setToken] = useState("");
-  const [form, setForm] = useState({
-    ...EMPTY_PARTICIPANT,
-    origin: "" as "" | DataOrigin,
-    unit: "mm" as LengthUnit,
-    tool: "calipers" as ValidationReference["tool"],
-    measuredBy: "operator" as ValidationReference["measured_by"],
-    operatorCode: "",
-    device: "",
-    lighting: "indoor_bright" as CaptureConditions["lighting"],
-    distance: "",
+  const [form, setForm] = useState(() => {
+    const saved = readSettings();
+    return {
+      ...EMPTY_PARTICIPANT,
+      participant: newParticipantCode(),
+      origin: "" as "" | DataOrigin,
+      unit: (saved.unit ?? "mm") as LengthUnit,
+      tool: (saved.tool ?? "ruler") as ValidationReference["tool"],
+      measuredBy: (saved.measuredBy ?? "operator") as ValidationReference["measured_by"],
+      operatorCode: saved.operatorCode ?? "",
+      device: saved.device || guessDevice(),
+      lighting: (saved.lighting ?? "indoor_bright") as CaptureConditions["lighting"],
+      distance: "",
+    };
   });
+  // Remember the settings that do not change between participants.
+  useEffect(() => saveSettings(form), [form.unit, form.tool, form.measuredBy, form.operatorCode, form.device, form.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
   // Optional finger readings by protocol FL-1, kept apart from the hand-length form.
   const [fingers, setFingers] = useState(emptyFingers);
   const needsToken = config.operator_access === "token";
@@ -386,71 +426,78 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
             />
           </div>
 
-          <div className="row" style={{ gap: 12 }}>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-pb">Palm breadth ({form.unit}, optional)</label>
-              <input id="v-pb" className="input num" inputMode="decimal" value={form.palmBreadth} onChange={set("palmBreadth")} />
-            </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-circ">Circumference ({form.unit}, optional)</label>
-              <input id="v-circ" className="input num" inputMode="decimal" value={form.circumference} onChange={set("circumference")} />
-            </div>
-          </div>
           <FingerReadingsFields value={fingers} unit={form.unit} onChange={setFingers} />
-          <div className="row" style={{ gap: 12 }}>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-tool">Tool</label>
-              <select id="v-tool" className="select" value={form.tool} onChange={set("tool")}>
-                {TOOLS.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
+          <details className="field more-details">
+            <summary>
+              More details <span className="small muted">(optional · {form.tool} · {form.device || "device not set"} · {CONDITIONS.find((c) => c.value === form.condition)?.label ?? form.condition})</span>
+            </summary>
+            <div className="stack" style={{ gap: 12, marginTop: 10 }}>
+              <div className="row" style={{ gap: 12 }}>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-pb">Palm breadth ({form.unit}, optional)</label>
+                  <input id="v-pb" className="input num" inputMode="decimal" value={form.palmBreadth} onChange={set("palmBreadth")} />
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-circ">Circumference ({form.unit}, optional)</label>
+                  <input id="v-circ" className="input num" inputMode="decimal" value={form.circumference} onChange={set("circumference")} />
+                </div>
+              </div>
+              <div className="row" style={{ gap: 12 }}>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-tool">Tool</label>
+                  <select id="v-tool" className="select" value={form.tool} onChange={set("tool")}>
+                    {TOOLS.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-by">Measured by</label>
+                  <select id="v-by" className="select" value={form.measuredBy} onChange={set("measuredBy")}>
+                    <option value="operator">operator</option>
+                    <option value="participant">participant</option>
+                  </select>
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-op">Operator code</label>
+                  <input id="v-op" className="input" value={form.operatorCode} onChange={set("operatorCode")} placeholder="e.g. OP1" maxLength={16} />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="v-cond">Condition</label>
+                <select id="v-cond" className="select" value={form.condition} onChange={set("condition")}>
+                  {CONDITIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="v-device">Device and camera</label>
+                <input id="v-device" className="input" value={form.device} onChange={set("device")} placeholder="e.g. Pixel 8, rear camera" />
+              </div>
+              <div className="row" style={{ gap: 12 }}>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-light">Lighting</label>
+                  <select id="v-light" className="select" value={form.lighting} onChange={set("lighting")}>
+                    {LIGHTING.map((l) => (
+                      <option key={l}>{l}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-dist">Camera distance (cm, optional)</label>
+                  <input id="v-dist" className="input num" inputMode="decimal" value={form.distance} onChange={set("distance")} />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="v-notes">Notes (optional)</label>
+                <input id="v-notes" className="input" value={form.notes} onChange={set("notes")} maxLength={280} />
+                <span className="small muted">No names or other personal details.</span>
+              </div>
             </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-by">Measured by</label>
-              <select id="v-by" className="select" value={form.measuredBy} onChange={set("measuredBy")}>
-                <option value="operator">operator</option>
-                <option value="participant">participant</option>
-              </select>
-            </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-op">Operator code</label>
-              <input id="v-op" className="input" value={form.operatorCode} onChange={set("operatorCode")} placeholder="e.g. OP1" maxLength={16} />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="v-cond">Condition</label>
-            <select id="v-cond" className="select" value={form.condition} onChange={set("condition")}>
-              {CONDITIONS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="v-device">Device and camera</label>
-            <input id="v-device" className="input" value={form.device} onChange={set("device")} placeholder="e.g. Pixel 8, rear camera" />
-          </div>
-          <div className="row" style={{ gap: 12 }}>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-light">Lighting</label>
-              <select id="v-light" className="select" value={form.lighting} onChange={set("lighting")}>
-                {LIGHTING.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-dist">Camera distance (cm, optional)</label>
-              <input id="v-dist" className="input num" inputMode="decimal" value={form.distance} onChange={set("distance")} />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="v-notes">Notes (optional)</label>
-            <input id="v-notes" className="input" value={form.notes} onChange={set("notes")} maxLength={280} />
-            <span className="small muted">No names or other personal details.</span>
-          </div>
+          </details>
           <div className="row" style={{ gap: 12 }}>
             <button className="btn btn-primary" disabled={blockers.length > 0} onClick={() => setScanning(true)}>
               Scan and record
@@ -459,7 +506,7 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
               <button
                 className="btn"
                 onClick={() => {
-                  setForm({ ...form, ...EMPTY_PARTICIPANT });
+                  setForm({ ...form, ...EMPTY_PARTICIPANT, participant: newParticipantCode() });
                   setFingers(emptyFingers());
                 }}
               >

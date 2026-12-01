@@ -22,6 +22,7 @@ test("validation mode records a software-test scan without counting it", async (
   await page.getByLabel("Reading 1").fill("185");
   await page.getByLabel("Reading 2").fill("185.5");
   await expect(page.getByText(/Readings agree/)).toBeVisible();
+  await page.getByText("More details").click();
   await page.getByLabel("Device and camera").fill("Chrome fake camera (synthetic)");
   await page.getByRole("button", { name: "Scan and record" }).click();
   await page.getByRole("button", { name: /Yes, this is my coin/ }).click();
