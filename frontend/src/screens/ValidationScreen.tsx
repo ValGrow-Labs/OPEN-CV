@@ -47,7 +47,7 @@ const CONDITIONS: { value: TrialCondition; label: string }[] = [
 const CONDITION_LABEL = Object.fromEntries(CONDITIONS.map((c) => [c.value, c.label])) as Record<TrialCondition, string>;
 const LIGHTING: CaptureConditions["lighting"][] = ["daylight", "indoor_bright", "indoor_dim", "mixed", "other"];
 const TOOLS: ValidationReference["tool"][] = ["ruler", "tape", "calipers", "anthropometer", "other"];
-const RELIABILITY_LABEL = { agreed: "agreed", single_reading: "single reading", discrepant: "readings disagree" };
+const RELIABILITY_LABEL = { agreed: "agreed", single_reading: "single reading", discrepant: "readings disagree", scan_only: "scan only" };
 
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
 const fmt = (v: number | null | undefined, d = 1) => (v === null || v === undefined || !Number.isFinite(v) ? "n/a" : v.toFixed(d));
@@ -69,6 +69,40 @@ function saveBlind(on: boolean) {
   } catch {
     /* storage unavailable: the switch simply resets on reload */
   }
+}
+
+const SETTINGS_KEY = "glovesize.validation.settings";
+const REMEMBERED = ["unit", "tool", "measuredBy", "operatorCode", "device", "lighting"] as const;
+
+/** The settings that stay the same from one participant to the next, remembered on this phone only (a convenience: the
+ *  form works the same without them). */
+function readSettings(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    const v = raw ? JSON.parse(raw) : null;
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveSettings(form: Record<string, unknown>) {
+  try {
+    const out: Record<string, unknown> = {};
+    for (const k of REMEMBERED) out[k] = form[k];
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(out));
+  } catch {
+    /* storage unavailable: the settings simply reset on reload */
+  }
+}
+
+/** A plain guess at the device for a new phone ("Android phone", "iPhone"); the operator can correct it under More details. */
+function guessDevice(): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  if (/iPhone/i.test(ua)) return "iPhone";
+  if (/iPad/i.test(ua)) return "iPad";
+  if (/Android/i.test(ua)) return "Android phone";
+  return ua ? "Computer" : "";
 }
 
 const parseReadings = (f: { r1: string; r2: string; r3: string }) =>
@@ -104,17 +138,24 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
   // retakes can only follow the app's own rejections (docs/COMPARISON_STUDY_PROTOCOL.md).
   const [blind, setBlind] = useState(readBlind);
   const [token, setToken] = useState("");
-  const [form, setForm] = useState({
-    ...EMPTY_PARTICIPANT,
-    origin: "" as "" | DataOrigin,
-    unit: "mm" as LengthUnit,
-    tool: "calipers" as ValidationReference["tool"],
-    measuredBy: "operator" as ValidationReference["measured_by"],
-    operatorCode: "",
-    device: "",
-    lighting: "indoor_bright" as CaptureConditions["lighting"],
-    distance: "",
+  const [form, setForm] = useState(() => {
+    const saved = readSettings();
+    return {
+      ...EMPTY_PARTICIPANT,
+      participant: newParticipantCode(),
+      origin: "" as "" | DataOrigin,
+      scanOnly: false,
+      unit: (saved.unit ?? "mm") as LengthUnit,
+      tool: (saved.tool ?? "ruler") as ValidationReference["tool"],
+      measuredBy: (saved.measuredBy ?? "operator") as ValidationReference["measured_by"],
+      operatorCode: saved.operatorCode ?? "",
+      device: saved.device || guessDevice(),
+      lighting: (saved.lighting ?? "indoor_bright") as CaptureConditions["lighting"],
+      distance: "",
+    };
   });
+  // Remember the settings that do not change between participants.
+  useEffect(() => saveSettings(form), [form.unit, form.tool, form.measuredBy, form.operatorCode, form.device, form.lighting]); // eslint-disable-line react-hooks/exhaustive-deps
   // Optional finger readings by protocol FL-1, kept apart from the hand-length form.
   const [fingers, setFingers] = useState(emptyFingers);
   const needsToken = config.operator_access === "token";
@@ -138,17 +179,19 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
   const inRange = readingsMm.every((v) => v >= HAND_LENGTH_RANGE_MM[0] && v <= HAND_LENGTH_RANGE_MM[1]);
   const check = referenceCheck(readingsMm, config.validation_reference_tolerance_mm);
   const real = form.origin === "real_participant";
+  // A real participant scanned without being measured: counts towards consistency only, so no readings are asked for.
+  const measuring = !(real && form.scanOnly);
   const participantOk = /^[A-Za-z0-9_-]{6,40}$/.test(form.participant);
   const blockers = [
     !form.origin && "choose the record type",
     !participantOk && "a participant code",
     !form.hand && "which hand is scanned",
     real && !form.consent && "the participant's consent",
-    readings.length === 0 && "the hand-length readings",
-    readings.length > 0 && !inRange && "readings in a plausible range (check the unit)",
-    real && check && check.reliability !== "agreed" && "agreeing repeated readings",
+    measuring && readings.length === 0 && "the hand-length readings",
+    measuring && readings.length > 0 && !inRange && "readings in a plausible range (check the unit)",
+    measuring && real && check && check.reliability !== "agreed" && "agreeing repeated readings",
     !form.device.trim() && "the device",
-    ...fingerProblems(fingers, form.unit),
+    ...(measuring ? fingerProblems(fingers, form.unit) : []),
   ].filter(Boolean) as string[];
 
   const submit = useCallback(
@@ -160,6 +203,7 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
           data_origin: form.origin as DataOrigin,
           consent_confirmed: form.consent,
           participant_code: form.participant,
+          ...(measuring && {
           reference: {
             protocol: "HL-1",
             hand_length: parseReadings(form).map((value) => ({ value, unit: form.unit })),
@@ -170,6 +214,7 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
             measured_by: form.measuredBy,
             operator_code: form.operatorCode.trim() || undefined,
           },
+          }),
           trial: { hand: form.hand as Trial["hand"], condition: form.condition },
           conditions: {
             device: form.device.trim(),
@@ -186,7 +231,7 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
         throw e;
       }
     },
-    [form, fingers],
+    [form, fingers, measuring],
   );
 
   const downloadCsv = async () => {
@@ -310,13 +355,19 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
               Record type
             </legend>
             <label className="radio-row">
-              <input type="radio" name="v-origin" checked={form.origin === "real_participant"} onChange={() => setForm({ ...form, origin: "real_participant" })} />
+              <input type="radio" name="v-origin" checked={form.origin === "real_participant" && !form.scanOnly} onChange={() => setForm({ ...form, origin: "real_participant", scanOnly: false })} />
               <span>
-                Real participant <span className="small muted">(physical measurement just taken; counts towards the results)</span>
+                Real participant, measured <span className="small muted">(ruler readings just taken; counts towards accuracy)</span>
               </span>
             </label>
             <label className="radio-row">
-              <input type="radio" name="v-origin" checked={form.origin === "software_test"} onChange={() => setForm({ ...form, origin: "software_test" })} />
+              <input type="radio" name="v-origin" checked={form.origin === "real_participant" && form.scanOnly} onChange={() => setForm({ ...form, origin: "real_participant", scanOnly: true })} />
+              <span>
+                Real participant, scan only <span className="small muted">(no measuring; scan the hand 3 times; counts towards consistency)</span>
+              </span>
+            </label>
+            <label className="radio-row">
+              <input type="radio" name="v-origin" checked={form.origin === "software_test"} onChange={() => setForm({ ...form, origin: "software_test", scanOnly: false })} />
               <span>
                 Software test <span className="small muted">(demo, fake camera or practice; never counted)</span>
               </span>
@@ -353,6 +404,7 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
             </label>
           )}
 
+          {measuring && (
           <div className="stack" style={{ gap: 8 }}>
             <div className="row" style={{ justifyContent: "space-between", gap: 12 }}>
               <span className="label" style={{ fontWeight: 600 }}>
@@ -386,71 +438,79 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
             />
           </div>
 
-          <div className="row" style={{ gap: 12 }}>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-pb">Palm breadth ({form.unit}, optional)</label>
-              <input id="v-pb" className="input num" inputMode="decimal" value={form.palmBreadth} onChange={set("palmBreadth")} />
+          )}
+          {measuring && <FingerReadingsFields value={fingers} unit={form.unit} onChange={setFingers} />}
+          <details className="field more-details">
+            <summary>
+              More details <span className="small muted">(optional · {form.tool} · {form.device || "device not set"} · {CONDITIONS.find((c) => c.value === form.condition)?.label ?? form.condition})</span>
+            </summary>
+            <div className="stack" style={{ gap: 12, marginTop: 10 }}>
+              <div className="row" style={{ gap: 12 }}>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-pb">Palm breadth ({form.unit}, optional)</label>
+                  <input id="v-pb" className="input num" inputMode="decimal" value={form.palmBreadth} onChange={set("palmBreadth")} />
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-circ">Circumference ({form.unit}, optional)</label>
+                  <input id="v-circ" className="input num" inputMode="decimal" value={form.circumference} onChange={set("circumference")} />
+                </div>
+              </div>
+              <div className="row" style={{ gap: 12 }}>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-tool">Tool</label>
+                  <select id="v-tool" className="select" value={form.tool} onChange={set("tool")}>
+                    {TOOLS.map((t) => (
+                      <option key={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-by">Measured by</label>
+                  <select id="v-by" className="select" value={form.measuredBy} onChange={set("measuredBy")}>
+                    <option value="operator">operator</option>
+                    <option value="participant">participant</option>
+                  </select>
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-op">Operator code</label>
+                  <input id="v-op" className="input" value={form.operatorCode} onChange={set("operatorCode")} placeholder="e.g. OP1" maxLength={16} />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="v-cond">Condition</label>
+                <select id="v-cond" className="select" value={form.condition} onChange={set("condition")}>
+                  {CONDITIONS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="v-device">Device and camera</label>
+                <input id="v-device" className="input" value={form.device} onChange={set("device")} placeholder="e.g. Pixel 8, rear camera" />
+              </div>
+              <div className="row" style={{ gap: 12 }}>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-light">Lighting</label>
+                  <select id="v-light" className="select" value={form.lighting} onChange={set("lighting")}>
+                    {LIGHTING.map((l) => (
+                      <option key={l}>{l}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label htmlFor="v-dist">Camera distance (cm, optional)</label>
+                  <input id="v-dist" className="input num" inputMode="decimal" value={form.distance} onChange={set("distance")} />
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="v-notes">Notes (optional)</label>
+                <input id="v-notes" className="input" value={form.notes} onChange={set("notes")} maxLength={280} />
+                <span className="small muted">No names or other personal details.</span>
+              </div>
             </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-circ">Circumference ({form.unit}, optional)</label>
-              <input id="v-circ" className="input num" inputMode="decimal" value={form.circumference} onChange={set("circumference")} />
-            </div>
-          </div>
-          <FingerReadingsFields value={fingers} unit={form.unit} onChange={setFingers} />
-          <div className="row" style={{ gap: 12 }}>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-tool">Tool</label>
-              <select id="v-tool" className="select" value={form.tool} onChange={set("tool")}>
-                {TOOLS.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-by">Measured by</label>
-              <select id="v-by" className="select" value={form.measuredBy} onChange={set("measuredBy")}>
-                <option value="operator">operator</option>
-                <option value="participant">participant</option>
-              </select>
-            </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-op">Operator code</label>
-              <input id="v-op" className="input" value={form.operatorCode} onChange={set("operatorCode")} placeholder="e.g. OP1" maxLength={16} />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="v-cond">Condition</label>
-            <select id="v-cond" className="select" value={form.condition} onChange={set("condition")}>
-              {CONDITIONS.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="v-device">Device and camera</label>
-            <input id="v-device" className="input" value={form.device} onChange={set("device")} placeholder="e.g. Pixel 8, rear camera" />
-          </div>
-          <div className="row" style={{ gap: 12 }}>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-light">Lighting</label>
-              <select id="v-light" className="select" value={form.lighting} onChange={set("lighting")}>
-                {LIGHTING.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field" style={{ flex: 1 }}>
-              <label htmlFor="v-dist">Camera distance (cm, optional)</label>
-              <input id="v-dist" className="input num" inputMode="decimal" value={form.distance} onChange={set("distance")} />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="v-notes">Notes (optional)</label>
-            <input id="v-notes" className="input" value={form.notes} onChange={set("notes")} maxLength={280} />
-            <span className="small muted">No names or other personal details.</span>
-          </div>
+          </details>
           <div className="row" style={{ gap: 12 }}>
             <button className="btn btn-primary" disabled={blockers.length > 0} onClick={() => setScanning(true)}>
               Scan and record
@@ -459,7 +519,7 @@ export function ValidationScreen({ config, chartId, reference, onClose }: Props)
               <button
                 className="btn"
                 onClick={() => {
-                  setForm({ ...form, ...EMPTY_PARTICIPANT });
+                  setForm({ ...form, ...EMPTY_PARTICIPANT, participant: newParticipantCode() });
                   setFingers(emptyFingers());
                 }}
               >
@@ -542,13 +602,23 @@ function ReferenceHint({
 
 function LastResult({ record, blind, summary }: { record: ValidationRecord; blind: boolean; summary: ValidationSummary | null }) {
   const hl = record.comparisons.find((c) => c.key === "hand_length_mm");
-  const kind = record.data_origin === "software_test" ? " (software test, not counted)" : "";
+  const kind = record.data_origin === "software_test" ? " (software test, not counted)" : !record.reference_summary ? " (scan only)" : "";
   if (blind) {
     return (
       <div className={`notice ${record.quality_passed ? "notice-info" : "notice-error"} small`} role="status">
         {record.quality_passed
           ? `Recorded${kind}: scan accepted.`
           : `Recorded${kind}: scan rejected by the app (${record.scan_rejection_reasons.join(", ") || "no estimate"}). Retake this slot.`}
+      </div>
+    );
+  }
+  if (!record.reference_summary && record.quality_passed) {
+    const n = Object.keys(record.camera_estimates ?? {}).length;
+    return (
+      <div className="notice notice-info small" role="status">
+        Recorded (scan only): {n} camera value{n === 1 ? "" : "s"} kept. Scan the same hand again, up to 3 times, to see how
+        much the result changes. It counts towards consistency, never accuracy.
+        {summary && <RunningAccuracy summary={summary} />}
       </div>
     );
   }
@@ -591,6 +661,14 @@ function RunningAccuracy({ summary }: { summary: ValidationSummary }) {
       <span className="muted">{rw.accuracy.sample_note}</span>
     </div>
   );
+}
+
+/** "index_length_mm" -> "Index, knuckle to tip"; "index_crease_to_tip_mm" -> "Index, crease to tip"; the hand length as is. */
+function consistencyLabel(key: string): string {
+  if (key === "hand_length_mm") return "Hand length";
+  const name = key.split("_")[0];
+  const cap = name.charAt(0).toUpperCase() + name.slice(1);
+  return key.includes("_crease_to_tip_") ? `${cap}, crease to tip` : `${cap}, knuckle to tip`;
 }
 
 function StatsRow({ label, d }: { label: string; d: ErrorStats }) {
@@ -716,6 +794,42 @@ function SummaryView({ summary }: { summary: ValidationSummary }) {
               <tbody>
                 {Object.entries(rw.fingers.by_key).map(([key, row]) => (
                   <StatsRow key={key} label={fingerKeyLabel(key)} d={row.by_hand} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {rw.consistency && Object.keys(rw.consistency.by_key).length > 0 && (
+        <div className="stack" style={{ gap: 8 }}>
+          <strong>Consistency: the same hand scanned again (mm)</strong>
+          <span className="small muted">
+            {rw.consistency.note} Two scans of one hand differ by less than the repeatability figure 95% of the time. Scan-only scans:{" "}
+            {rw.consistency.scan_only_scans}.
+          </span>
+          <div style={{ overflowX: "auto" }}>
+            <table className="diag-table validation-table" style={{ minWidth: 480 }} aria-label="Consistency per finger">
+              <thead>
+                <tr>
+                  <th>Measurement</th>
+                  <th>Hands</th>
+                  <th>Scans</th>
+                  <th>SD</th>
+                  <th>Repeatability</th>
+                  <th>Largest range</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(rw.consistency.by_key).map(([key, d]) => (
+                  <tr key={key}>
+                    <th scope="row">{consistencyLabel(key)}</th>
+                    <td>{d.hands_with_repeats}</td>
+                    <td>{d.scans}</td>
+                    <td>{fmt(d.within_hand_sd_mm, 2)}</td>
+                    <td>{fmt(d.repeatability_coefficient_mm, 2)}</td>
+                    <td>{fmt(d.largest_range_mm, 2)}</td>
+                  </tr>
                 ))}
               </tbody>
             </table>
@@ -890,9 +1004,13 @@ function RecordsTable({
                 <td>{r.participant_code}</td>
                 <td>{r.trial.hand}</td>
                 <td className="small">{CONDITION_LABEL[r.trial.condition]}</td>
-                <td title={rs.readings_mm.map((v) => v.toFixed(1)).join(", ") + " mm"}>
-                  {fmt(rs.hand_length_mm)} mm <span className="small muted">({RELIABILITY_LABEL[rs.reliability]})</span>
-                </td>
+                {rs ? (
+                  <td title={rs.readings_mm.map((v) => v.toFixed(1)).join(", ") + " mm"}>
+                    {fmt(rs.hand_length_mm)} mm <span className="small muted">({RELIABILITY_LABEL[rs.reliability]})</span>
+                  </td>
+                ) : (
+                  <td className="small muted">scan only</td>
+                )}
                 <td>{hl?.estimate_mm != null ? `${fmt(hl.estimate_mm)} ±${fmt(hl.uncertainty_mm)} mm` : "n/a"}</td>
                 <td>{hl?.signed_error_mm != null ? `${signed(hl.signed_error_mm)} mm (${signed(hl.pct_error, 2)}%)` : "n/a"}</td>
                 <td>

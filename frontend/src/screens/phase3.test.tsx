@@ -148,7 +148,7 @@ describe("validation screen", () => {
     render(<ValidationScreen config={enabled()} chartId="demo-length-v1" reference={{ object_id: "us_quarter" }} onClose={() => {}} />);
     const scan = screen.getByRole("button", { name: "Scan and record" }) as HTMLButtonElement;
     expect(scan.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText(/Real participant/));
+    fireEvent.click(screen.getByLabelText(/Real participant, measured/));
     fireEvent.click(screen.getByRole("button", { name: "Generate" }));
     expect((screen.getByLabelText("Participant code") as HTMLInputElement).value).toMatch(/^P-/);
     fireEvent.click(screen.getByLabelText("Right"));
@@ -222,9 +222,42 @@ describe("blinded session", () => {
     expect(window.sessionStorage.getItem("glovesize.validationBlind.v1")).toBe("1");
   });
 
-  it("defaults the reference tool to calipers", () => {
+  it("asks for no measurements for a scan-only participant, but still for consent and a hand", () => {
     vi.stubGlobal("fetch", okFetch());
     render(<ValidationScreen config={enabled()} chartId="demo-length-v1" reference={{ object_id: "us_quarter" }} onClose={() => {}} />);
+    fireEvent.click(screen.getByLabelText(/Real participant, scan only/));
+    expect(screen.queryByLabelText("Reading 1")).toBeNull();
+    expect(screen.queryByText(/Finger lengths/)).toBeNull();
+    const scan = screen.getByRole("button", { name: "Scan and record" }) as HTMLButtonElement;
+    expect(screen.getByText(/Still needed:/).textContent).not.toMatch(/readings/);
+    expect(scan.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Right"));
+    fireEvent.click(screen.getByLabelText(/Participant consented/));
+    expect(scan.disabled).toBe(false);
+    // Back to measured: the readings are asked for again.
+    fireEvent.click(screen.getByLabelText(/Real participant, measured/));
+    expect(screen.getByLabelText("Reading 1")).toBeTruthy();
+    expect(scan.disabled).toBe(true);
+  });
+
+  it("keeps the form short: a code is filled in, the rarely changed fields sit under More details, and they are remembered", () => {
+    window.localStorage.removeItem("glovesize.validation.settings");
+    vi.stubGlobal("fetch", okFetch());
+    const { unmount } = render(<ValidationScreen config={enabled()} chartId="demo-length-v1" reference={{ object_id: "us_quarter" }} onClose={() => {}} />);
+    expect((screen.getByLabelText("Participant code") as HTMLInputElement).value).toMatch(/^P-/);
+    const more = screen.getByText("More details").closest("details")!;
+    expect(more.open).toBe(false);
+    for (const label of ["Tool", "Device and camera", "Condition", "Lighting", "Operator code"]) expect(more.contains(screen.getByLabelText(label))).toBe(true);
+    // A new phone starts with a ruler and a guessed device, so neither blocks the scan.
+    expect((screen.getByLabelText("Tool") as HTMLSelectElement).value).toBe("ruler");
+    expect((screen.getByLabelText("Device and camera") as HTMLInputElement).value).not.toBe("");
+    expect(screen.queryByText(/Still needed:.*the device/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Tool"), { target: { value: "calipers" } });
+    fireEvent.change(screen.getByLabelText("Device and camera"), { target: { value: "Nothing 3a" } });
+    unmount();
+    render(<ValidationScreen config={enabled()} chartId="demo-length-v1" reference={{ object_id: "us_quarter" }} onClose={() => {}} />);
     expect((screen.getByLabelText("Tool") as HTMLSelectElement).value).toBe("calipers");
+    expect((screen.getByLabelText("Device and camera") as HTMLInputElement).value).toBe("Nothing 3a");
+    window.localStorage.removeItem("glovesize.validation.settings");
   });
 });

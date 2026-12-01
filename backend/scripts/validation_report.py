@@ -147,11 +147,16 @@ def real_section(records: list[vr.ValidationRecord], unreadable: int) -> list[st
             continue
         c = next((c for c in r.comparisons if c.key == "hand_length_mm"), None)
         rs = r.reference_summary
+        ref_text = (
+            f"{rs.hand_length_mm:.1f} ({rs.reliability}; {', '.join(f'{x:.1f}' for x in rs.readings_mm)})"
+            if rs is not None
+            else "scan only (not measured)"
+        )
         est = f"{c.estimate_mm:.1f} ± {c.uncertainty_mm:.1f}" if c and c.estimate_mm is not None else "n/a"
         scan = "passed" if r.quality_passed else "rejected: " + ", ".join(r.scan_rejection_reasons)
         out.append(
             f"| {r.created_at[:16].replace('T', ' ')} | {r.participant_code} | {r.trial.hand} | {r.trial.condition} "
-            f"| {rs.hand_length_mm:.1f} ({rs.reliability}; {', '.join(f'{x:.1f}' for x in rs.readings_mm)}) | {est} "
+            f"| {ref_text} | {est} "
             f"| {_f(c.signed_error_mm if c else None, 1, True)} | {_f(c.pct_error if c else None, 2, True)} | {scan} "
             f"| {', '.join(flags.get(r.id, [])) or ''} |"
         )
@@ -257,6 +262,30 @@ def real_section(records: list[vr.ValidationRecord], unreadable: int) -> list[st
             exceeds = {True: "yes", False: "no", None: "n/a"}[d["exceeds_repeatability"]]
             out.append(
                 f"| {cond} | {d['n_hands']} | {d['mean_shift_mm']:+.2f} | {d['max_abs_shift_mm']:.2f} | {exceeds} |"
+            )
+        out.append("")
+    con = rw["consistency"]
+    out += [
+        "### Consistency per finger (same hand scanned again, measured or scan-only)",
+        "",
+        f"> {con['note']}",
+        "",
+        f"Scope: {con['scope']}. Scan-only scans: {con['scan_only_scans']}. Two scans of one hand differ by less than the",
+        "repeatability coefficient 95% of the time.",
+        "",
+    ]
+    if not con["by_key"]:
+        out += ["No hand has two standard scans yet.", ""]
+    else:
+        out += [
+            "| Measurement | Hands | Scans | Within-hand SD mm | Repeatability coefficient mm | Largest range mm |",
+            "|---|---|---|---|---|---|",
+        ]
+        for key, d in con["by_key"].items():
+            label = key.removesuffix("_mm").replace("_", " ")
+            out.append(
+                f"| {label} | {d['hands_with_repeats']} | {d['scans']} | {d['within_hand_sd_mm']:.2f} "
+                f"| {d['repeatability_coefficient_mm']:.2f} | {d['largest_range_mm']:.2f} |"
             )
         out.append("")
     return out
