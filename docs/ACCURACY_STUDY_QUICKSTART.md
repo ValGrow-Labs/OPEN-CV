@@ -41,7 +41,18 @@ scans. The full rules are in `PILOT_PROTOCOL.md` (sections 1–4, including fing
 4. **Practice.** Open `https://ocv.valgrowlabs.com/#/validation`, paste the token, and record one scan as **Software
    test**. Software tests are stored but never counted.
 
-## 2. Each participant (about 15 minutes)
+## 2. Two kinds of participant
+
+Measuring takes time, so the study mixes two kinds:
+
+* **Measured (5–10 people, or more if you can):** measured with a ruler or caliper and scanned. These give the
+  **accuracy**: how far the app is from the truth, finger by finger. Choose *Real participant, measured*.
+* **Scan only (everyone else, about 30 seconds each):** nobody measures; the person's hand is scanned **3 times**. These
+  give the **consistency**: how much the app's answer changes when the same hand is scanned again. They can never show
+  whether the answer is right, so they never count towards accuracy. Choose *Real participant, scan only*. Consent is
+  still needed: their scans are stored.
+
+## 2a. Each measured participant (about 15 minutes)
 
 1. Give a random participant code (the screen suggests one). Never a name.
 2. Confirm consent on paper, then tick it on the screen.
@@ -51,8 +62,13 @@ scans. The full rules are in `PILOT_PROTOCOL.md` (sections 1–4, including fing
 5. **Scans:** the standard scan three times (hand repositioned between them), then the other conditions in
    `PILOT_PROTOCOL.md` section 3 if time allows. Enter the measured camera distance each time.
 
-Aim for **at least 20 hands** for a first look and **120 participants** for the full study (`VALIDATION_PLAN.md`): with
-fewer than about 20 hands the numbers describe those people, not the public.
+**Each scan-only participant:** a new code (filled in), the hand, consent, then three scans of that hand, lowering and
+repositioning it between them.
+
+How many: **5–10 measured hands** already show where the app is consistently off (a bias) and are enough to start
+correcting it; **20 or more** give an accuracy figure worth quoting, and the full study is **120 participants**
+(`VALIDATION_PLAN.md`). With fewer than about 20 hands the numbers describe those people, not the public. Scan-only
+people can be as many as you like.
 
 ## 3. After the sessions
 

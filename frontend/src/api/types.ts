@@ -521,7 +521,8 @@ export interface ValidationScanRequest {
   data_origin: DataOrigin;
   consent_confirmed: boolean;
   participant_code: string;
-  reference: ValidationReference;
+  /** Left out for a scan-only record: a real participant scanned without being measured (consistency only). */
+  reference?: ValidationReference;
   trial: Trial;
   conditions: CaptureConditions;
   scan: ScanRequest;
@@ -580,8 +581,11 @@ export interface ValidationRecord {
   frames_accepted: number;
   scan_rejection_reasons: string[];
   frame_rejection_counts: Record<string, number>;
-  reference: ValidationReference;
-  reference_summary: ReferenceSummary;
+  /** null for a scan-only record. */
+  reference: ValidationReference | null;
+  reference_summary: ReferenceSummary | null;
+  /** The camera's own values (mm): hand length, each finger, each finger's crease estimate. */
+  camera_estimates?: Record<string, number>;
   conditions: CaptureConditions;
   capture: CaptureInfo;
   comparisons: ValidationComparison[];
@@ -674,7 +678,7 @@ export interface ValidationSummary {
       rejection_reasons: Record<string, number>;
       accepted_without_estimate: number;
     };
-    references: Partial<Record<ReferenceSummary["reliability"], number>>;
+    references: Partial<Record<ReferenceSummary["reliability"] | "scan_only", number>>;
     accuracy: {
       measurement: string;
       scope: string;
@@ -685,6 +689,16 @@ export interface ValidationSummary {
       sample_note: string;
     };
     fingers?: { label: string; scope: string; tolerance_mm: number; by_key: Record<string, FingerAccuracyRow> };
+    consistency?: {
+      label: string;
+      scope: string;
+      scan_only_scans: number;
+      note: string;
+      by_key: Record<
+        string,
+        { hands_with_repeats: number; scans: number; within_hand_sd_mm: number; repeatability_coefficient_mm: number; largest_range_mm: number }
+      >;
+    };
     conditions: Partial<Record<TrialCondition, ConditionStats>>;
     by_participant: ParticipantRow[];
     by_reference_source: Record<"operator" | "participant", { scans: number; hands_scored: number; by_hand: ErrorStats }>;

@@ -768,3 +768,95 @@ def test_report_has_a_finger_table(template, enabled):
     assert "| middle crease-to-tip | 2 | +0.50 | 1.50 |" in text
     # No finger readings: the report says so instead of an empty table.
     assert "No finger readings were recorded." in "\n".join(real_section([make_record(template)], 0))
+
+
+# --------------------------------------------------------------------------- #
+# Scan-only records: real participants scanned without being measured (consistency only). SYNTHETIC data.
+# --------------------------------------------------------------------------- #
+
+
+def scan_only_body(**over):
+    b = body(origin="real_participant", consent=True, **over)
+    b.pop("reference")
+    return b
+
+
+def test_scan_only_record_is_stored_without_a_reference(operator_client, enabled):
+    r = operator_client.post("/api/validation/scans", json=scan_only_body())
+    assert r.status_code == 201
+    rec = r.json()["record"]
+    assert rec["data_origin"] == "real_participant"
+    assert rec["reference"] is None and rec["reference_summary"] is None
+    assert rec["comparisons"] == [] and rec["finger_references"] == []
+    # The camera's own values are kept, so repeated scans of the hand can be compared.
+    est = rec["camera_estimates"]
+    assert est["hand_length_mm"] == pytest.approx(185, abs=1.0)
+    assert {"index_length_mm", "middle_length_mm"} <= set(est)
+    # CSV row says what it is.
+    assert "scan only" in operator_client.get("/api/validation/records.csv").text
+
+
+def test_scan_only_still_needs_consent(operator_client, enabled):
+    b = scan_only_body()
+    b["consent_confirmed"] = False
+    assert operator_client.post("/api/validation/scans", json=b).status_code == 422
+
+
+def test_measured_records_keep_their_camera_estimates(operator_client, enabled):
+    rec = operator_client.post("/api/validation/scans", json=body()).json()["record"]
+    hl = next(c for c in rec["comparisons"] if c["key"] == "hand_length_mm")
+    assert rec["camera_estimates"]["hand_length_mm"] == pytest.approx(hl["estimate_mm"], abs=0.01)
+
+
+def scan_only(template, code, estimates, condition="standard", accepted=True):
+    d = template.model_dump(mode="json")
+    d.update(id=str(uuid.uuid4()), participant_code=code, trial={"hand": "right", "condition": condition},
+             quality_passed=accepted, scan_status="accepted" if accepted else "rejected", integrity_flags=[],
+             reference=None, reference_summary=None, comparisons=[], finger_references=[],
+             camera_estimates=estimates)  # fmt: skip
+    return vr.ValidationRecord.model_validate(d)
+
+
+def test_consistency_pools_measured_and_scan_only_hands(template, enabled):
+    measured = [make_record(template, code="P-AAAAAA", estimate=e) for e in (184.0, 186.0)]
+    for r, idx in zip(measured, (70.0, 72.0), strict=True):
+        r.camera_estimates = {"hand_length_mm": r.comparisons[0].estimate_mm, "index_length_mm": idx}
+    rs = [
+        *measured,
+        scan_only(template, "P-BBBBBB", {"hand_length_mm": 190.0, "index_length_mm": 75.0}),
+        scan_only(template, "P-BBBBBB", {"hand_length_mm": 194.0, "index_length_mm": 75.0}),
+        scan_only(template, "P-BBBBBB", {"hand_length_mm": 192.0, "index_length_mm": 78.0}),
+        # Not counted: a single scan, a rejected scan, a non-standard condition.
+        scan_only(template, "P-CCCCCC", {"hand_length_mm": 170.0}),
+        scan_only(template, "P-BBBBBB", {"hand_length_mm": 250.0}, accepted=False),
+        scan_only(template, "P-BBBBBB", {"hand_length_mm": 250.0}, condition="distance_far"),
+    ]
+    s = vr.summarize(rs)
+    con = s["real_world"]["consistency"]
+    assert con["scan_only_scans"] == 6
+    hl = con["by_key"]["hand_length_mm"]
+    # P-AAAAAA: 184, 186 (SS 2, dof 1); P-BBBBBB: 190, 194, 192 (SS 8, dof 2): pooled SD sqrt(10 / 3).
+    assert hl["hands_with_repeats"] == 2 and hl["scans"] == 5
+    assert hl["within_hand_sd_mm"] == pytest.approx((10 / 3) ** 0.5)
+    assert hl["repeatability_coefficient_mm"] == pytest.approx(2.77 * (10 / 3) ** 0.5)
+    assert hl["largest_range_mm"] == pytest.approx(4.0)
+    assert con["by_key"]["index_length_mm"]["largest_range_mm"] == pytest.approx(3.0)
+    # Scan-only records never enter accuracy: only P-AAAAAA's measured scans are scored.
+    rw = s["real_world"]
+    assert rw["accuracy"]["n_hands"] == 1
+    assert rw["references"]["scan_only"] == 6
+    assert [p["participant_code"] for p in rw["by_participant"]] == ["P-AAAAAA"]
+    assert s["record_flags"] == {}
+
+
+def test_report_handles_scan_only_records(template, enabled):
+    from scripts.validation_report import real_section
+
+    rs = [
+        scan_only(template, "P-BBBBBB", {"hand_length_mm": 190.0, "index_length_mm": 75.0}),
+        scan_only(template, "P-BBBBBB", {"hand_length_mm": 192.0, "index_length_mm": 76.0}),
+    ]
+    text = "\n".join(real_section(rs, 0))
+    assert "scan only (not measured)" in text
+    assert "### Consistency per finger" in text
+    assert "| hand length | 1 | 2 |" in text and "| index length | 1 | 2 |" in text

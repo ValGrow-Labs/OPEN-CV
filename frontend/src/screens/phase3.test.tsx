@@ -148,7 +148,7 @@ describe("validation screen", () => {
     render(<ValidationScreen config={enabled()} chartId="demo-length-v1" reference={{ object_id: "us_quarter" }} onClose={() => {}} />);
     const scan = screen.getByRole("button", { name: "Scan and record" }) as HTMLButtonElement;
     expect(scan.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText(/Real participant/));
+    fireEvent.click(screen.getByLabelText(/Real participant, measured/));
     fireEvent.click(screen.getByRole("button", { name: "Generate" }));
     expect((screen.getByLabelText("Participant code") as HTMLInputElement).value).toMatch(/^P-/);
     fireEvent.click(screen.getByLabelText("Right"));
@@ -220,6 +220,24 @@ describe("blinded session", () => {
     expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull();
     expect(screen.getAllByText("Hidden during a blinded session.")).toHaveLength(2);
     expect(window.sessionStorage.getItem("glovesize.validationBlind.v1")).toBe("1");
+  });
+
+  it("asks for no measurements for a scan-only participant, but still for consent and a hand", () => {
+    vi.stubGlobal("fetch", okFetch());
+    render(<ValidationScreen config={enabled()} chartId="demo-length-v1" reference={{ object_id: "us_quarter" }} onClose={() => {}} />);
+    fireEvent.click(screen.getByLabelText(/Real participant, scan only/));
+    expect(screen.queryByLabelText("Reading 1")).toBeNull();
+    expect(screen.queryByText(/Finger lengths/)).toBeNull();
+    const scan = screen.getByRole("button", { name: "Scan and record" }) as HTMLButtonElement;
+    expect(screen.getByText(/Still needed:/).textContent).not.toMatch(/readings/);
+    expect(scan.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Right"));
+    fireEvent.click(screen.getByLabelText(/Participant consented/));
+    expect(scan.disabled).toBe(false);
+    // Back to measured: the readings are asked for again.
+    fireEvent.click(screen.getByLabelText(/Real participant, measured/));
+    expect(screen.getByLabelText("Reading 1")).toBeTruthy();
+    expect(scan.disabled).toBe(true);
   });
 
   it("keeps the form short: a code is filled in, the rarely changed fields sit under More details, and they are remembered", () => {

@@ -200,7 +200,11 @@ class ValidationScanRequest(_Model):
     data_origin: Literal["real_participant", "software_test"]
     consent_confirmed: bool = False
     participant_code: str = Field(pattern=PARTICIPANT_PATTERN)
-    reference: ReferenceInput
+    reference: ReferenceInput | None = Field(
+        default=None,
+        description="The physical measurements. Left out for a scan-only record: a real participant scanned without being "
+        "measured, which counts towards consistency (the same hand scanned again) and never towards accuracy.",
+    )
     trial: Trial
     conditions: CaptureConditions
     scan: ScanRequest
@@ -292,11 +296,16 @@ class ValidationRecord(_Model):
     frames_accepted: int
     scan_rejection_reasons: list[str] = Field(description="Why the scan as a whole was rejected (empty if accepted).")
     frame_rejection_counts: dict[str, int] = Field(description="Individual frames dropped during the scan, by reason.")
-    reference: ReferenceInput
-    reference_summary: ReferenceSummary
+    reference: ReferenceInput | None = Field(default=None, description="None for a scan-only record (not measured).")
+    reference_summary: ReferenceSummary | None = None
     conditions: CaptureConditions
     capture: CaptureInfo
     comparisons: list[Comparison]
+    camera_estimates: dict[str, float] = Field(
+        default_factory=dict,
+        description="The camera's own values (mm) for the hand length, each finger and each finger's crease estimate, kept "
+        "for every record so that scans of the same hand can be compared with each other (consistency).",
+    )
     finger_references: list[FingerReferenceSummary] = Field(
         default_factory=list, description="Finger readings by protocol FL-1, when they were taken."
     )
@@ -512,18 +521,32 @@ def _finger_estimate(key: str, estimates: dict):
     return m
 
 
+def _camera_estimates(estimates: dict) -> dict[str, float]:
+    """The camera's hand length, finger lengths (joint-centre chain) and finger crease estimates, in mm."""
+    out: dict[str, float] = {}
+    for key in ("hand_length_mm", *(f"{name}_length_mm" for name in FINGERS)):
+        m = estimates.get(key)
+        if m is None or m.value_mm is None:
+            continue
+        out[key] = round(float(m.value_mm), 2)
+        crease = getattr(m, "crease_to_tip_mm", None)
+        if key != "hand_length_mm" and crease is not None:
+            out[f"{key.removesuffix('_length_mm')}_crease_to_tip_mm"] = round(float(crease), 2)
+    return out
+
+
 def build_record(req: ValidationScanRequest, resp: ScanResponse, now: datetime | None = None) -> ValidationRecord:
     calib = pipeline.load_measurement_calibration()
-    ref_summary = summarize_reference(req.reference, load_app_config().validation_reference_tolerance_mm)
+    ref = req.reference
+    ref_summary = summarize_reference(ref, load_app_config().validation_reference_tolerance_mm) if ref else None
     estimates = {
         m.key: m
         for m in resp.measurements
         if m.source in ("camera_landmarks", "camera_model_estimate") and m.value_mm is not None
     }
-    references = {"hand_length_mm": ref_summary.hand_length_mm}
+    references = {"hand_length_mm": ref_summary.hand_length_mm} if ref_summary else {}
     for key, reading in (
-        ("palm_breadth_mm", req.reference.palm_breadth),
-        ("hand_circumference_mm", req.reference.hand_circumference),
+        (("palm_breadth_mm", ref.palm_breadth), ("hand_circumference_mm", ref.hand_circumference)) if ref else ()
     ):
         if reading is not None:
             references[key] = round(reading.mm, 2)
@@ -537,7 +560,7 @@ def build_record(req: ValidationScanRequest, resp: ScanResponse, now: datetime |
             comparisons.append(_compare(key, ref_mm, None))
         elif key != "hand_length_mm":
             recorded_only[key] = ref_mm
-    finger_refs = summarize_fingers(req.reference)
+    finger_refs = summarize_fingers(ref) if ref else []
     for fr in finger_refs:
         est = _finger_estimate(fr.key, estimates)
         if est is not None:
@@ -572,6 +595,7 @@ def build_record(req: ValidationScanRequest, resp: ScanResponse, now: datetime |
         conditions=req.conditions,
         capture=capture,
         comparisons=comparisons,
+        camera_estimates=_camera_estimates(estimates),
         finger_references=finger_refs,
         recorded_only=recorded_only,
         integrity_flags=flags,
@@ -754,10 +778,15 @@ def repeatability(records: list[ValidationRecord]) -> dict:
     }
 
 
+def _agreed(r: ValidationRecord) -> bool:
+    """The record has a physical hand-length reference whose repeated readings agreed (never true for scan-only)."""
+    return r.reference_summary is not None and r.reference_summary.reliability == "agreed"
+
+
 def _scored(r: ValidationRecord) -> bool:
     """A scan whose error can be scored: it passed quality checks, reported a hand length, and its
     physical reference readings agreed."""
-    return r.quality_passed and _hl(r) is not None and r.reference_summary.reliability == "agreed"
+    return r.quality_passed and _hl(r) is not None and _agreed(r)
 
 
 def by_participant(real: list[ValidationRecord]) -> list[dict]:
@@ -765,7 +794,8 @@ def by_participant(real: list[ValidationRecord]) -> list[dict]:
     hand, not the scan, is the unit when comparing people."""
     groups: dict[tuple[str, str], list[ValidationRecord]] = defaultdict(list)
     for r in real:
-        groups[_hand_key(r)].append(r)
+        if r.reference_summary is not None:  # scan-only records have no reference to compare with
+            groups[_hand_key(r)].append(r)
     rows = []
     for (code, hand), rs in sorted(groups.items()):
         std = [_hl(r).signed_error_mm for r in rs if r.trial.condition == "standard" and _scored(r)]
@@ -865,7 +895,7 @@ def by_reference_source(real: list[ValidationRecord]) -> dict:
     out = {}
     for source in ("operator", "participant"):
         per_hand: dict[tuple[str, str], list[float]] = defaultdict(list)
-        rs = [r for r in real if r.reference.measured_by == source]
+        rs = [r for r in real if r.reference is not None and r.reference.measured_by == source]
         for r in rs:
             if r.trial.condition == "standard" and _scored(r):
                 per_hand[_hand_key(r)].append(_hl(r).signed_error_mm)
@@ -873,6 +903,53 @@ def by_reference_source(real: list[ValidationRecord]) -> dict:
         stats.pop("histogram", None)
         out[source] = {"scans": len(rs), "hands_scored": len(per_hand), "by_hand": stats}
     return out
+
+
+CONSISTENCY_KEYS = (
+    "hand_length_mm",
+    *(f"{name}_length_mm" for name in FINGERS),
+    *(f"{name}_crease_to_tip_mm" for name in FINGERS),
+)
+
+
+def consistency(real: list[ValidationRecord]) -> dict:
+    """How much the camera's own value changes when the same hand is scanned again: every real-participant record counts,
+    measured or scan-only, using standard-condition scans that passed the quality checks. The pooled within-hand SD and the
+    repeatability coefficient (2.77 SD: two scans of one hand differ by less than this 95% of the time). Says nothing about
+    accuracy: a value can be repeated consistently and still be wrong."""
+    by_key: dict[str, dict] = {}
+    for key in CONSISTENCY_KEYS:
+        per_hand: dict[tuple[str, str], list[float]] = defaultdict(list)
+        for r in real:
+            if r.trial.condition == "standard" and r.quality_passed and key in r.camera_estimates:
+                per_hand[_hand_key(r)].append(r.camera_estimates[key])
+        ss, dof, ranges, scans = 0.0, 0, [], 0
+        for v in per_hand.values():
+            if len(v) < 2:
+                continue
+            a = np.asarray(v)
+            ss += float(((a - a.mean()) ** 2).sum())
+            dof += len(a) - 1
+            ranges.append(float(a.max() - a.min()))
+            scans += len(a)
+        if not dof:
+            continue
+        sd = math.sqrt(ss / dof)
+        by_key[key] = {
+            "hands_with_repeats": len(ranges),
+            "scans": scans,
+            "within_hand_sd_mm": sd,
+            "repeatability_coefficient_mm": 2.77 * sd,
+            "largest_range_mm": max(ranges),
+        }
+    return {
+        "label": "Consistency: the same hand scanned again (camera only)",
+        "scope": "real participants, measured or scan-only; standard-condition scans that passed quality checks; hands "
+        "with at least two such scans",
+        "scan_only_scans": sum(r.reference is None for r in real),
+        "by_key": by_key,
+        "note": "Consistency is not accuracy: the same wrong value can be repeated consistently.",
+    }
 
 
 def finger_accuracy(real: list[ValidationRecord]) -> dict:
@@ -924,12 +1001,13 @@ def summarize(records: list[ValidationRecord], unreadable_lines: int = 0) -> dic
     # Cross-record check: one hand must have one physical reference across all its records.
     refs: dict[tuple[str, str], list[float]] = defaultdict(list)
     for r in records:
-        if r.data_origin == "real_participant":
+        if r.data_origin == "real_participant" and r.reference_summary is not None:
             refs[_hand_key(r)].append(r.reference_summary.hand_length_mm)
     record_flags: dict[str, list[str]] = {}
     for r in records:
         flags = list(r.integrity_flags)
-        if r.data_origin == "real_participant" and max(refs[_hand_key(r)]) - min(refs[_hand_key(r)]) > tol + 1e-9:
+        hand_refs = refs.get(_hand_key(r))
+        if r.data_origin == "real_participant" and hand_refs and max(hand_refs) - min(hand_refs) > tol + 1e-9:
             flags.append("reference_mismatch")
         if r.config_fingerprint != fingerprint:
             flags.append("other_configuration")
@@ -962,11 +1040,7 @@ def summarize(records: list[ValidationRecord], unreadable_lines: int = 0) -> dic
         rs = [r for r in real if r.trial.condition == cond]
         if not rs:
             continue
-        errs = [
-            _hl(r).signed_error_mm
-            for r in rs
-            if r.quality_passed and _hl(r) and r.reference_summary.reliability == "agreed"
-        ]
+        errs = [_hl(r).signed_error_mm for r in rs if r.quality_passed and _hl(r) and _agreed(r)]
         conditions[cond] = {
             "scans": len(rs),
             "rejected": sum(not r.quality_passed for r in rs),
@@ -990,7 +1064,9 @@ def summarize(records: list[ValidationRecord], unreadable_lines: int = 0) -> dic
                 "rejection_reasons": dict(Counter(code for r in rejected for code in r.scan_rejection_reasons)),
                 "accepted_without_estimate": sum(r.quality_passed and _hl(r) is None for r in real),
             },
-            "references": dict(Counter(r.reference_summary.reliability for r in real)),
+            "references": dict(
+                Counter(r.reference_summary.reliability if r.reference_summary else "scan_only" for r in real)
+            ),
             "accuracy": {
                 "measurement": "hand_length_mm",
                 "scope": "standard-condition scans that passed quality checks, with agreed repeated physical readings",
@@ -1011,6 +1087,7 @@ def summarize(records: list[ValidationRecord], unreadable_lines: int = 0) -> dic
             "by_reference_source": by_reference_source(real),
             "by_distance": by_distance(real),
             "repeatability": repeatability(real),
+            "consistency": consistency(real),
         },
         "excluded": dict(excluded),
         "record_flags": record_flags,
@@ -1052,7 +1129,7 @@ def to_csv(records: list[ValidationRecord], record_flags: dict[str, list[str]] |
     w = csv.writer(buf)
     w.writerow(CSV_COLUMNS)
     for r in records:
-        rs, cap = r.reference_summary, r.capture
+        rs, cap, ref = r.reference_summary, r.capture, r.reference
         dist = cap.estimated_camera_distance_mm
         flags = (record_flags or {}).get(r.id, r.integrity_flags)
         fingers = {f.key: f for f in r.finger_references}
@@ -1063,6 +1140,8 @@ def to_csv(records: list[ValidationRecord], record_flags: dict[str, list[str]] |
                 entered = getattr((r.reference.fingers or {})[name], datum) or []
                 ref_cols = ["FL-1", "; ".join(f"{x.value:g} {x.unit}" for x in entered),
                             "; ".join(f"{x:.2f}" for x in fr.readings_mm), fr.reference_mm, fr.reliability, fr.spread_mm]  # fmt: skip
+            elif rs is None:  # scan only: nothing was measured
+                ref_cols = ["scan only", "", "", "", "", ""]
             else:
                 ref_cols = [r.reference.protocol, "; ".join(f"{x.value:g} {x.unit}" for x in r.reference.hand_length),
                             "; ".join(f"{x:.2f}" for x in rs.readings_mm),
@@ -1076,8 +1155,8 @@ def to_csv(records: list[ValidationRecord], record_flags: dict[str, list[str]] |
                 r.frames_accepted, r.frames_received, cap.coin_accepted_frames, cap.coin_confidence_median,
                 cap.px_per_mm, cap.coin_tilt_deg, f"{dist[0]:.0f}-{dist[1]:.0f}" if dist else "",
                 r.conditions.distance_cm, r.conditions.device, r.conditions.lighting,
-                f"{cap.image_width}x{cap.image_height}", r.reference.tool, r.reference.measured_by,
-                r.reference.operator_code, r.calibration_status, r.calibration_validated, r.config_fingerprint,
+                f"{cap.image_width}x{cap.image_height}", ref.tool if ref else "", ref.measured_by if ref else "",
+                ref.operator_code if ref else "", r.calibration_status, r.calibration_validated, r.config_fingerprint,
                 ";".join(flags), r.frames_stored, "remote_self" if r.remote else "operator",
                 r.remote.consent_version if r.remote else "", r.remote.coin_object_id if r.remote else "",
                 r.remote.coin_check_mm if r.remote else "", r.remote.helper if r.remote else "", r.conditions.notes,
