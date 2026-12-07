@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, fetchConfig, fetchRecommendation } from "./api/client";
 import type { Measurement, PublicConfig, Recommendation, ReferenceSelection, ScanResponse } from "./api/types";
 import { CalibrationScreen } from "./screens/CalibrationScreen";
@@ -13,6 +13,7 @@ const MANUAL_LABELS: Record<keyof ManualEntries, string> = {
 import { ResultsScreen } from "./screens/ResultsScreen";
 import { preloadScanTools, type ScanTimingBreakdown } from "./scan/scanController";
 import { ValidationScreen } from "./screens/ValidationScreen";
+import { readEmbed } from "./embed/embedMode";
 import { MillimeshFlow } from "./millimesh/MillimeshFlow";
 import { BrandMark } from "./ui/components";
 import { observeReveals } from "./ui/motion";
@@ -29,6 +30,17 @@ const pilotTokenFromHash = (): string | null =>
 export function App() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
+  // Opened by embed.js inside a registered shop's page: the scan hands its result to that page.
+  const embed = useMemo(() => {
+    if (!config || typeof window === "undefined") return null;
+    let framed = false;
+    try {
+      framed = window.parent !== window;
+    } catch {
+      framed = true;
+    }
+    return readEmbed(window.location.search, config, window.location.origin, { framed, opened: !!window.opener });
+  }, [config]);
   const [screen, setScreen] = useState<Screen>(hashScreen() ?? "welcome");
   const [pilotToken, setPilotToken] = useState(pilotTokenFromHash);
   const [chartId, setChartId] = useState("");
@@ -211,6 +223,7 @@ export function App() {
         <MillimeshFlow
           key={scanKey}
           config={config}
+          embed={embed}
           chartId={chart.chart_id}
           reference={reference}
           initialStep={screen === "scan" ? "capture" : "start"}
