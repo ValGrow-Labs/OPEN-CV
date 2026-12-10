@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embed Demo: Glove Size Finder</title>
+<style>
+  :root { --bg: #f5f7fb; --card: #fff; --ink: #18212f; --muted: #5d6b80; --line: #d7dee9; --accent: #1f6fd6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+         padding: 32px max(16px, env(safe-area-inset-left, 0px)); }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 12px; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  p { margin: 0; color: var(--muted); }
+  button { font: inherit; font-weight: 600; padding: 12px 18px; border-radius: 10px; border: 0; background: var(--accent);
+           color: #fff; cursor: pointer; justify-self: start; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  pre { margin: 0; background: #0f1724; color: #d7e3f5; padding: 14px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; }
+  .size { font-size: 1.3rem; font-weight: 700; }
+  .warn { color: #8a5a00; background: #fff6e0; border: 1px solid #f1d58c; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <h1>Embed demo</h1>
+    <p>An example product page: the button opens the glove size scan over the page, and the result comes back here.
+       This page shows what a shop receives; it is not a shop.</p>
+    <div class="row">
+      <button id="open-overlay" type="button">Find my glove size</button>
+      <button id="open-popup" class="secondary" type="button">Open in a new window</button>
+    </div>
+  </section>
+  <section class="card" aria-live="polite">
+    <strong>Result</strong>
+    <div id="summary"><p>No result yet. Run a scan.</p></div>
+    <pre id="raw" hidden></pre>
+  </section>
+  <section class="card">
+    <strong>Events</strong>
+    <pre id="log">waiting</pre>
+  </section>
+</main>
+<script src="embed.js"></script>
+<script>
+  var log = document.getElementById("log");
+  function note(text) {
+    log.textContent = (log.textContent === "waiting" ? "" : log.textContent + "\n") + new Date().toLocaleTimeString() + "  " + text;
+  }
+  function esc(t) { var d = document.createElement("div"); d.textContent = String(t); return d.innerHTML; }
+  function mm(v) { return v ? v.value_mm.toFixed(1) + " mm" : "not measured"; }
+  function show(result) {
+    var s = result.size;
+    var html = "";
+    if (s && (s.size || s.closest_size)) {
+      html += '<div class="size">Size ' + esc(s.size || s.closest_size) + (s.size ? "" : " (closest)") + "</div>";
+      if (s.is_demo_chart) html += '<p class="warn">Demo size chart: shown as an example only.</p>';
+    } else {
+      html += "<p>No size from this scan.</p>";
+    }
+    html += "<p>Hand length " + mm(result.hand.length) + " · knuckle width " + mm(result.hand.knuckle_width) + "</p>";
+    html += '<p class="warn">' + esc(result.notice) + "</p>";
+    document.getElementById("summary").innerHTML = html;
+    var raw = document.getElementById("raw");
+    raw.textContent = JSON.stringify(result, null, 2);
+    raw.hidden = false;
+  }
+  function start(mode) {
+    GloveSizeFinder.open({
+      mode: mode,
+      onReady: function () { note("ready"); },
+      onResult: function (result) { note("result received"); show(result); },
+      onClose: function () { note("closed"); },
+      onError: function (e) { note("error: " + e.message); }
+    });
+  }
+  document.getElementById("open-overlay").onclick = function () { start("overlay"); };
+  document.getElementById("open-popup").onclick = function () { start("popup"); };
+</script>
+</body>
+</html>

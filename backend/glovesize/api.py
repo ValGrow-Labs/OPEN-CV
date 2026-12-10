@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, operator_access, remote_pilot, research, validation_records
+from . import __version__, embed, operator_access, remote_pilot, research, validation_records
 from .config import (
     REPO_ROOT,
     default_chart_id,
@@ -49,6 +49,7 @@ async def lifespan(_app: FastAPI):
     load_sizing_charts()
     default_chart_id()
     operator_access.operator_token()  # a too-short token fails startup
+    embed.embed_origins()  # a mistyped embed origin fails startup
     if load_app_config().research_collection_enabled:
         research.purge_expired()
     yield
@@ -77,6 +78,15 @@ async def limit_body_size(request: Request, call_next):
     if length is not None and length.isdigit() and int(length) > MAX_BODY_BYTES:
         return JSONResponse({"detail": "request body too large"}, status_code=413)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def frame_policy(request: Request, call_next):
+    """Only this site and the registered shop websites (GLOVESIZE_EMBED_ORIGINS) may show the pages in a frame."""
+    response = await call_next(request)
+    if not request.url.path.startswith("/api/"):
+        response.headers.setdefault("Content-Security-Policy", embed.frame_ancestors())
+    return response
 
 
 @app.get("/api/health")
@@ -133,6 +143,8 @@ def public_config() -> dict:
         "validation_reference_tolerance_mm": load_app_config().validation_reference_tolerance_mm,
         "operator_access": operator_access.access_mode(),
         "pilot_remote_enabled": remote_pilot.enabled(),
+        # Websites that may embed the scan (embed.js) and receive its result.
+        "embed_origins": embed.embed_origins(),
     }
 
 

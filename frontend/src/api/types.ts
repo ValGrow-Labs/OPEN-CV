@@ -441,6 +441,8 @@ export interface PublicConfig {
   validation_reference_tolerance_mm: number;
   operator_access: "localhost" | "token";
   pilot_remote_enabled: boolean;
+  /** Websites that may embed the scan (embed.js) and receive its result; empty when only this site may. */
+  embed_origins?: string[];
 }
 
 // ----------------------------------------------------------------------------

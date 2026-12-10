@@ -149,9 +149,11 @@ export interface SimpleResultsProps {
   unvalidated?: boolean;
   onMore: () => void;
   onRescan: () => void;
+  /** Embedded in a shop's page: hand the result back and close ("Use this result"). */
+  onDone?: () => void;
 }
 
-export function SimpleResults({ fit, response, unvalidated = true, onMore, onRescan }: SimpleResultsProps) {
+export function SimpleResults({ fit, response, unvalidated = true, onMore, onRescan, onDone }: SimpleResultsProps) {
   const [mode, setMode] = useState<ReconMode>("points");
   const [wanted, setWanted] = useState<FingerDefinition>("crease");
   const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
@@ -300,9 +302,15 @@ export function SimpleResults({ fit, response, unvalidated = true, onMore, onRes
       <p className="mm-fine">{unvalidated ? "Unvalidated prototype · camera-based estimate" : "Camera-based estimate"} · not a guarantee of fit</p>
 
       <div className="mm-actions">
-        <button className="mm-btn" onClick={onMore}>
+        {onDone && (
+          <button className="mm-btn" onClick={onDone}>
+            Use this result
+            <ArrowRight />
+          </button>
+        )}
+        <button className={`mm-btn ${onDone ? "mm-btn--ghost" : ""}`} onClick={onMore}>
           More details
-          <ArrowRight />
+          {!onDone && <ArrowRight />}
         </button>
         <button className="mm-btn mm-btn--quiet" onClick={onRescan}>
           Scan again

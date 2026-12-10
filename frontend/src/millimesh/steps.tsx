@@ -22,9 +22,11 @@ export interface StartProps {
   chartId: string;
   onChartChange?: (id: string) => void;
   onStart: () => void;
+  /** Inside a shop's page (embed.js): no links to the operator screens. */
+  embedded?: boolean;
 }
 
-export function StartStep({ config, chartId, onStart }: StartProps) {
+export function StartStep({ config, chartId, onStart, embedded = false }: StartProps) {
   const h1 = useHeadingFocus();
   const chart = config.charts.find((c) => c.chart_id === chartId) ?? config.charts[0];
   return (
@@ -55,10 +57,12 @@ export function StartStep({ config, chartId, onStart }: StartProps) {
         <p className="mm-fine mm-start-foot">
           {config.calibration_validated ? "Camera-based estimate" : "Unvalidated prototype · camera-based estimate"} · not a guarantee of
           fit
-          <span className="mm-start-links">
-            <a href="#/calibration">Operator calibration</a>
-            {config.validation_mode_enabled && <a href="#/validation">Validation</a>}
-          </span>
+          {!embedded && (
+            <span className="mm-start-links">
+              <a href="#/calibration">Operator calibration</a>
+              {config.validation_mode_enabled && <a href="#/validation">Validation</a>}
+            </span>
+          )}
         </p>
       </div>
     </main>
