@@ -7,6 +7,11 @@ An optional still image (e.g. a photo of a hand) can be used instead with --imag
 Usage (from backend/)::
 
     python -m scripts.make_fake_camera_video out.y4m [--image photo.jpg] [--frames 30]
+        [--size W H] [--center X Y] [--diameter D] [--tilt DEG]
+
+--size, --center, --diameter and --tilt place the synthetic coin (defaults: a 1280 x 720 landscape picture with a
+120 px coin in the middle, lying flat). The MilliMesh positioning test (e2e/m1c.spec.ts) uses them for portrait,
+phone-like pictures with the coin exactly where each case needs it.
 """
 
 from __future__ import annotations
@@ -32,11 +37,19 @@ def write_y4m(path: Path, frames: list[np.ndarray], fps: int = 30) -> None:
             f.write(cv2.cvtColor(bgr, cv2.COLOR_BGR2YUV_I420).tobytes())
 
 
-def coin_frames(n: int) -> tuple[list[np.ndarray], dict]:
+def coin_frames(
+    n: int,
+    size: tuple[int, int] = (WIDTH, HEIGHT),
+    center: tuple[float, float] | None = None,
+    diameter_px: float = 120.0,
+    tilt_deg: float = 0.0,
+) -> tuple[list[np.ndarray], dict]:
+    width, height = size
+    c = center if center is not None else (width / 2, height / 2)
     frames, truth = [], None
     for i in range(n):
         img, t = render_coin_scene(
-            width=WIDTH, height=HEIGHT, center=(640.0, 360.0), diameter_px=120.0, seed=i, noise_sigma=2.0
+            width=width, height=height, center=c, diameter_px=diameter_px, tilt_deg=tilt_deg, seed=i, noise_sigma=2.0
         )
         frames.append(img)
         truth = t
@@ -60,13 +73,18 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--image", type=Path)
     ap.add_argument("--frames", type=int, default=30)
+    ap.add_argument("--size", type=int, nargs=2, metavar=("W", "H"), default=(WIDTH, HEIGHT))
+    ap.add_argument("--center", type=float, nargs=2, metavar=("X", "Y"))
+    ap.add_argument("--diameter", type=float, default=120.0)
+    ap.add_argument("--tilt", type=float, default=0.0)
     args = ap.parse_args()
     args.out.parent.mkdir(parents=True, exist_ok=True)
     if args.image:
         write_y4m(args.out, image_frames(args.image, args.frames))
         print(f"wrote {args.out}")
         return
-    frames, truth = coin_frames(args.frames)
+    center = tuple(args.center) if args.center else None
+    frames, truth = coin_frames(args.frames, tuple(args.size), center, args.diameter, args.tilt)
     write_y4m(args.out, frames)
     args.out.with_suffix(".json").write_text(json.dumps(truth), encoding="utf-8")
     print(f"wrote {args.out} (coin diameter {truth['diameter_px']} px)")

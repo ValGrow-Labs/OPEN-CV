@@ -51,7 +51,7 @@ export default defineConfig({
   projects: [
     {
       name: "synthetic-coin",
-      testMatch: /(app|responsive)\.spec\.ts/,
+      testMatch: /(app|responsive|m1c)\.spec\.ts/,
       use: { baseURL: "http://127.0.0.1:8765", launchOptions: fakeCamera(resolve(MEDIA, "coin.y4m")) },
     },
     {

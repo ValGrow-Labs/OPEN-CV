@@ -1,0 +1,380 @@
+/*
+ * The approved MilliMesh stylesheet, ported from the prototype (src/styles.css there). Tailwind v4, loaded only by
+ * m1c.html, so nothing here reaches the rest of the app. Utilities are generated from src/approved only.
+ * Fonts are self-hosted (@fontsource-variable/sora and /manrope, imported in approved/main.tsx): nothing is loaded
+ * from another site. Additions for the live camera are at the end of the file.
+ */
+@import "tailwindcss" source(none);
+@source "./";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design system definition.
+ *
+ * The design lives in this file: oklch color tokens on the shadcn variables
+ * (--background, --foreground, --primary, --secondary, --muted, --accent, ...) plus
+ * new tokens as needed, font tokens, and custom styles and animations.
+ *
+ * The @theme inline block maps CSS custom properties to Tailwind utility
+ * classes (e.g. --color-primary -> bg-primary, text-primary).
+ *
+ * The :root and .dark blocks define the actual color values using oklch.
+ * All colors MUST use oklch format.
+ *
+ * To add a new semantic color:
+ * 1. Add the variable to :root (light value) and .dark (dark value)
+ * 2. Register it in @theme inline as --color-<name>: var(--<name>)
+ */
+
+@theme inline {
+  --font-display: "Sora Variable", "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --color-ice: var(--ice);
+  --color-silver: var(--silver);
+  --color-gold: var(--gold);
+  --color-confirm: var(--confirm);
+  --color-panel: var(--panel);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: oklch(0.13 0.008 240);
+  --foreground: oklch(0.94 0.008 230);
+  --card: oklch(0.19 0.012 240);
+  --card-foreground: oklch(0.94 0.008 230);
+  --popover: oklch(0.19 0.012 240);
+  --popover-foreground: oklch(0.94 0.008 230);
+  --primary: oklch(0.94 0.008 230);
+  --primary-foreground: oklch(0.13 0.008 240);
+  --secondary: oklch(0.21 0.014 240);
+  --secondary-foreground: oklch(0.94 0.008 230);
+  --muted: oklch(0.21 0.014 240);
+  --muted-foreground: oklch(0.76 0.018 230);
+  --accent: oklch(0.79 0.1 230);
+  --accent-foreground: oklch(0.13 0.008 240);
+  --ice: oklch(0.79 0.1 230);
+  --silver: oklch(0.76 0.018 230);
+  /* Scanner meanings: gold = reference alignment, ice = surface evidence, confirm = a confirmed step
+     (phone in position on the alignment target and phone icon; captured on the tick and progress). */
+  --gold: oklch(0.83 0.105 86);
+  --gold-deep: oklch(0.66 0.1 72);
+  --gold-light: oklch(0.93 0.07 92);
+  --confirm: oklch(0.8 0.12 158);
+  --panel: oklch(0.165 0.01 240);
+  --camera-surface: oklch(0.2 0.004 250);
+  --coin-silver-hi: oklch(0.93 0.004 240);
+  --coin-silver-mid: oklch(0.72 0.006 240);
+  --coin-silver-lo: oklch(0.46 0.008 240);
+  --coin-copper-hi: oklch(0.82 0.08 55);
+  --coin-copper-mid: oklch(0.62 0.1 48);
+  --coin-copper-lo: oklch(0.4 0.08 42);
+  --destructive: oklch(0.6 0.2 27);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.94 0.008 230 / 18%);
+  --input: oklch(0.94 0.008 230 / 18%);
+  --ring: oklch(0.79 0.1 230);
+  --chart-1: oklch(0.79 0.1 230);
+  --chart-2: oklch(0.76 0.018 230);
+  --chart-3: oklch(0.6 0.05 230);
+  --chart-4: oklch(0.5 0.04 230);
+  --chart-5: oklch(0.4 0.03 230);
+  --sidebar: oklch(0.13 0.008 240);
+  --sidebar-foreground: oklch(0.94 0.008 230);
+  --sidebar-primary: oklch(0.94 0.008 230);
+  --sidebar-primary-foreground: oklch(0.13 0.008 240);
+  --sidebar-accent: oklch(0.21 0.014 240);
+  --sidebar-accent-foreground: oklch(0.94 0.008 230);
+  --sidebar-border: oklch(0.94 0.008 230 / 18%);
+  --sidebar-ring: oklch(0.79 0.1 230);
+  --glow-ice: 0 0 18px -6px oklch(0.79 0.1 230 / 0.35), inset 0 0 10px -7px oklch(0.79 0.1 230 / 0.4);
+}
+
+@layer base {
+  * { border-color: var(--color-border); }
+  html { color-scheme: dark; }
+  body { background-color: var(--color-background); color: var(--color-foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  a:focus-visible, button:focus-visible, [role="radio"]:focus-visible { outline: 1px solid var(--ice); outline-offset: 3px; }
+}
+
+@utility glow-ice { box-shadow: var(--glow-ice); }
+
+/* ---------- Brand primitives (shared with the MilliMesh site) ---------- */
+.wordmark { font-family: var(--font-display); font-weight: 300; letter-spacing: 0.34em; margin-right: -0.34em; text-transform: uppercase; color: var(--foreground); white-space: nowrap; }
+.wordmark sup { font-size: 0.5em; letter-spacing: 0; margin-left: -0.3em; color: var(--muted-foreground); top: -0.7em; }
+.section-label { display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--silver); }
+.section-marker { width: 5px; height: 5px; flex: none; background: var(--ice); }
+.mm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 52px; width: 100%; border: 1px solid color-mix(in oklab, var(--ice) 70%, transparent); border-radius: 999px; padding: 0 2rem; font-size: 0.9rem; letter-spacing: 0.02em; color: var(--foreground); box-shadow: var(--glow-ice); cursor: pointer; transition: background 0.3s, border-color 0.3s, opacity 0.3s; }
+.mm-btn:hover { background: color-mix(in oklab, var(--ice) 10%, transparent); }
+.mm-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.mm-icon-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border: 1px solid var(--border); border-radius: 999px; color: var(--foreground); cursor: pointer; transition: border-color 0.3s; }
+.mm-icon-btn:hover { border-color: color-mix(in oklab, var(--ice) 60%, transparent); }
+.mm-chip { display: inline-flex; align-items: center; gap: 0.5rem; border: 1px solid var(--border); border-radius: 999px; padding: 0.4rem 0.8rem; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted-foreground); }
+
+/* ---------- Device frame and screens ---------- */
+.device { position: relative; width: 100%; height: 100svh; overflow: hidden; background: var(--background); container-type: size; isolation: isolate; }
+@media (min-width: 768px) {
+  .device { width: 390px; height: min(844px, calc(100svh - 7.5rem)); border-radius: 46px; border: 1px solid color-mix(in oklab, var(--silver) 34%, transparent); box-shadow: 0 0 0 7px oklch(0.09 0.004 240), 0 0 0 8px color-mix(in oklab, var(--silver) 20%, transparent), 0 40px 90px -40px oklch(0.79 0.1 230 / 0.25); }
+}
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: max(1.1rem, env(safe-area-inset-top)) 1.5rem max(1.4rem, env(safe-area-inset-bottom)); }
+.screen-enter { animation: screen-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes screen-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.screen-title { font-family: var(--font-display); font-weight: 200; font-size: 2rem; line-height: 1.12; letter-spacing: -0.02em; }
+.screen-lead { margin-top: 0.7rem; font-size: 0.9rem; line-height: 1.6; color: var(--muted-foreground); }
+
+/* ---------- Coins ---------- */
+.coin-option { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 0.2rem; min-height: 0; border: 1px solid var(--border); border-radius: 18px; padding: 0.9rem 0.5rem 0.85rem; cursor: pointer; transition: border-color 0.35s, background 0.35s; }
+.coin-option[aria-checked="true"] { border-color: color-mix(in oklab, var(--ice) 75%, transparent); background: color-mix(in oklab, var(--ice) 6%, transparent); box-shadow: var(--glow-ice); }
+.coin-option .coin-stage { flex: 1; display: grid; place-items: center; width: 100%; min-height: 84px; }
+.coin-shadow { filter: drop-shadow(0 6px 10px oklch(0 0 0 / 0.55)); }
+
+/* ---------- Camera presentation layer ---------- */
+.camera { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 28px; background: var(--camera-surface); container-type: size; isolation: isolate; border: 1px solid var(--border); transition: border-color 0.6s ease; }
+.camera[data-target="confirmed"] { border-color: color-mix(in oklab, var(--confirm) 70%, transparent); }
+.camera[data-target="locked"] { border-color: color-mix(in oklab, var(--confirm) 28%, var(--border)); }
+/* --u is the one length unit of the puzzle-fit geometry (see src/lib/scanner/geometry.ts). */
+.camera-stack { position: absolute; inset: 0; --u: min(1cqw, 1.15cqh); perspective: calc(var(--fit-perspective, 130) * var(--u)); }
+.camera-scene { position: absolute; left: 50%; top: 50%; width: max(100cqw, 75cqh); height: max(100cqh, 133.34cqw); margin-left: calc(max(100cqw, 75cqh) / -2); margin-top: calc(max(100cqh, 133.34cqw) / -2); transform-style: preserve-3d; transition: transform 0.25s linear; will-change: transform; }
+.camera-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter 0.3s linear; }
+/* When the simulated camera is far, turned or tilted, the photograph's edge would show: fade it into the surface. */
+.camera-stack .camera-image { mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent); mask-composite: intersect; }
+.camera-shake { animation: camera-shake 0.28s linear infinite; }
+@keyframes camera-shake { 0% { translate: -9px 4px; } 25% { translate: 7px -6px; } 50% { translate: -5px -8px; } 75% { translate: 10px 5px; } 100% { translate: -9px 4px; } }
+.camera-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 50%, transparent 55%, oklch(0.1 0.006 240 / 0.6) 100%); }
+.camera-tag { position: absolute; left: 14px; top: 14px; font-size: 8.5px; letter-spacing: 0.2em; text-transform: uppercase; color: color-mix(in oklab, var(--foreground) 70%, transparent); background: oklch(0.1 0.006 240 / 0.55); border-radius: 999px; padding: 0.3rem 0.6rem; }
+.camera-anchor { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+
+.cam-coin { position: absolute; left: 0; top: 0; aspect-ratio: 1; translate: -50% -50%; transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.3, 0.8, 0.3, 1), filter 0.4s; filter: drop-shadow(0 2px 3px oklch(0 0 0 / 0.6)); }
+.cam-coin[data-state="absent"] { opacity: 0; transform: scale(1.25); }
+.cam-coin[data-state="moved"] { transform: translate(190%, -150%) rotate(40deg); }
+.cam-coin[data-state="obscured"] { opacity: 0.35; filter: blur(2px) brightness(0.5); }
+
+.coin-guide { position: absolute; left: 0; top: 0; aspect-ratio: 1; translate: -50% -50%; border: 1px dashed color-mix(in oklab, var(--foreground) 75%, transparent); border-radius: 999px; animation: guide-pulse 2.6s ease-in-out infinite; }
+@keyframes guide-pulse { 0%, 100% { opacity: 0.45; scale: 1; } 50% { opacity: 0.95; scale: 1.06; } }
+
+.coin-ring { position: absolute; left: 0; top: 0; aspect-ratio: 1; translate: -50% -50%; border-radius: 999px; pointer-events: none; opacity: 0; transition: opacity 0.5s, border-color 0.5s; border: 1.5px solid var(--gold); }
+.coin-ring[data-state="recognized"] { opacity: 1; box-shadow: 0 0 14px -2px color-mix(in oklab, var(--gold) 70%, transparent); animation: ring-confirm 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.coin-ring[data-state="recognized"]::after { content: ""; position: absolute; inset: -1.5px; border-radius: inherit; border: 1px solid var(--gold); animation: ring-echo 1.1s ease-out both; }
+.coin-ring[data-state="tracked"] { opacity: 0.9; border-width: 1px; }
+.coin-ring[data-state="retained"] { opacity: 0.45; border-width: 1px; border-color: var(--silver); }
+.coin-ring[data-state="obscured"], .coin-ring[data-state="moved"] { opacity: 1; border: 1px dashed var(--foreground); animation: guide-pulse 1.8s ease-in-out infinite; }
+@keyframes ring-confirm { from { scale: 1.9; opacity: 0; } to { scale: 1; opacity: 1; } }
+@keyframes ring-echo { from { scale: 1; opacity: 0.8; } to { scale: 1.9; opacity: 0; } }
+
+/* The gold reference plane: one thin translucent sheet in the coin's plane. It has no
+   transform of its own; it rides the scene's pose with the coin and the hand. */
+.gold-layer { position: absolute; inset: 0; pointer-events: none; transition: opacity 0.7s ease; }
+.gold-plane { position: absolute; left: 50%; top: 50%; width: calc(var(--fit-w) * var(--u)); height: calc(var(--fit-h) * var(--u)); translate: -50% -50%; border-radius: 3px; border: 1.5px solid var(--gold-light); background:
+    radial-gradient(120% 70% at var(--sheen-x, 40%) var(--sheen-y, 20%), color-mix(in oklab, var(--gold-light) 55%, transparent) 0%, transparent 58%),
+    linear-gradient(118deg, color-mix(in oklab, var(--gold) 46%, transparent) 0%, color-mix(in oklab, var(--gold-deep) 30%, transparent) 46%, color-mix(in oklab, var(--gold) 52%, transparent) 100%);
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--gold-deep) 70%, transparent), 0 18px 50px -24px color-mix(in oklab, var(--gold) 70%, transparent), inset 0 0 40px -10px color-mix(in oklab, var(--gold-light) 40%, transparent); }
+.gold-plane::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 38%, color-mix(in oklab, var(--gold-light) 34%, transparent) 50%, transparent 62%); background-size: 260% 100%; background-position: var(--sheen-x, 40%) 0; mix-blend-mode: screen; }
+/* Hairlines through the coin: the sheet is anchored to the reference, not floating. */
+.gold-line { position: absolute; background: color-mix(in oklab, var(--gold-light) 55%, transparent); }
+.gold-line-h { left: calc(50% - var(--fit-w) * var(--u) / 2); width: calc(var(--fit-w) * var(--u)); height: 1px; }
+.gold-line-v { top: calc(50% - var(--fit-h) * var(--u) / 2); height: calc(var(--fit-h) * var(--u)); width: 1px; }
+
+/* The stationary alignment target. Never transformed by the pose. */
+.fit-target { position: absolute; left: 50%; top: 50%; width: calc(var(--fit-w) * var(--fit-scale) * var(--u)); height: calc(var(--fit-h) * var(--fit-scale) * var(--u)); translate: -50% -50%; pointer-events: none; opacity: 0; transition: opacity 0.6s ease; --fit-ink: color-mix(in oklab, var(--foreground) 55%, transparent); --fit-lit: var(--foreground); }
+.fit-target[data-state="guide"] { opacity: 1; }
+.fit-target[data-state="confirmed"] { opacity: 1; --fit-ink: var(--confirm); --fit-lit: var(--confirm); animation: fit-settle 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.fit-target[data-state="locked"] { opacity: 0.45; --fit-ink: var(--confirm); --fit-lit: var(--confirm); }
+@keyframes fit-settle { 0% { scale: 1.035; } 100% { scale: 1; } }
+.fit-corner { position: absolute; width: calc(6 * var(--u)); height: calc(6 * var(--u)); border: 0 solid var(--fit-ink); transition: border-color 0.5s ease; }
+.fit-corner[data-corner="tl"] { left: 0; top: 0; border-left-width: 1.5px; border-top-width: 1.5px; }
+.fit-corner[data-corner="tr"] { right: 0; top: 0; border-right-width: 1.5px; border-top-width: 1.5px; }
+.fit-corner[data-corner="br"] { right: 0; bottom: 0; border-right-width: 1.5px; border-bottom-width: 1.5px; }
+.fit-corner[data-corner="bl"] { left: 0; bottom: 0; border-left-width: 1.5px; border-bottom-width: 1.5px; }
+.fit-edge { position: absolute; background: var(--fit-ink); opacity: 0.55; transition: opacity 0.45s ease, background 0.45s ease, box-shadow 0.45s ease; }
+.fit-edge[data-edge="top"], .fit-edge[data-edge="bottom"] { left: calc(10 * var(--u)); right: calc(10 * var(--u)); height: 1px; }
+.fit-edge[data-edge="left"], .fit-edge[data-edge="right"] { top: calc(10 * var(--u)); bottom: calc(10 * var(--u)); width: 1px; }
+.fit-edge[data-edge="top"] { top: 0; }
+.fit-edge[data-edge="bottom"] { bottom: 0; }
+.fit-edge[data-edge="left"] { left: 0; }
+.fit-edge[data-edge="right"] { right: 0; }
+.fit-edge[data-lit="true"] { opacity: 1; background: var(--fit-lit); box-shadow: 0 0 0 0.75px var(--fit-lit), 0 0 10px 0 color-mix(in oklab, var(--fit-lit) 65%, transparent); }
+
+/* Success moment: one restrained green light travels once round the viewport. */
+@property --sweep { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.camera-sweep { position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none; background: conic-gradient(from var(--sweep), transparent 0deg, transparent 250deg, color-mix(in oklab, var(--confirm) 55%, transparent) 320deg, var(--confirm) 352deg, transparent 360deg); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: sweep 1.5s cubic-bezier(0.45, 0, 0.2, 1) both; }
+@keyframes sweep { 0% { --sweep: -90deg; opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { --sweep: 270deg; opacity: 0; } }
+
+.swarm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity 0.6s; }
+
+.complete-mark { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.check-ring { width: 84px; height: 84px; color: var(--confirm); filter: drop-shadow(0 0 14px color-mix(in oklab, var(--confirm) 45%, transparent)); }
+.check-ring circle { stroke-dasharray: 151; stroke-dashoffset: 151; animation: draw 0.8s ease-out forwards; }
+.check-ring path { stroke-dasharray: 34; stroke-dashoffset: 34; animation: draw 0.45s ease-out 0.55s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+/* ---------- Animated positioning guide ---------- */
+.glyph-box { display: grid; place-items: center; width: 198px; height: 156px; flex: none; }
+.pg { position: relative; width: 198px; height: 156px; flex: none; perspective: 840px; --pg-line: color-mix(in oklab, var(--silver) 95%, transparent); --pg-glow: color-mix(in oklab, var(--ice) 55%, transparent); }
+.pg[data-aligned="true"] { --pg-line: var(--confirm); --pg-glow: color-mix(in oklab, var(--confirm) 75%, transparent); }
+.pg-scene { position: absolute; inset: 22px 0 -22px; transform-style: preserve-3d; transform: rotateX(44deg) rotateZ(-28deg); }
+.pg-plane { position: absolute; left: 50%; top: 50%; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 3px; border: 1px solid color-mix(in oklab, var(--gold-light) 75%, transparent); background: linear-gradient(135deg, color-mix(in oklab, var(--gold) 38%, transparent), color-mix(in oklab, var(--gold-deep) 16%, transparent)); transition: opacity 0.7s; }
+.pg[data-plane="off"] .pg-plane { opacity: 0; }
+.pg-ghost, .pg-phone { position: absolute; left: 50%; top: 50%; width: 52px; height: 104px; margin: -52px 0 0 -26px; border-radius: 11px; transform: translateZ(40px); }
+.pg-ghost { border: 1px dashed color-mix(in oklab, var(--foreground) 60%, transparent); transition: opacity 0.4s; }
+.pg[data-kind="hold"] .pg-ghost, .pg[data-kind="neutral"] .pg-ghost { opacity: 0; }
+.pg-phone { transform-style: preserve-3d; }
+.pg-slab, .pg-face { position: absolute; inset: 0; border-radius: inherit; }
+/* Two layers a few pixels apart give the phone its thickness. */
+.pg-slab { transform: translateZ(-6px); background: oklch(0.3 0.01 240); border: 1px solid oklch(0.48 0.012 240); }
+.pg-face { background: linear-gradient(155deg, oklch(0.38 0.012 240), oklch(0.15 0.008 240) 70%); border: 1.5px solid var(--pg-line); box-shadow: inset 0 0 18px -5px var(--pg-glow); transition: border-color 0.6s ease, box-shadow 0.6s ease; }
+.pg-face::before { content: ""; position: absolute; left: 50%; top: 7px; width: 16px; height: 4px; margin-left: -8px; border-radius: 4px; background: oklch(0.08 0.004 240); }
+.pg-face::after { content: ""; position: absolute; inset: 3px; border-radius: 8px; background: linear-gradient(120deg, transparent 30%, color-mix(in oklab, var(--foreground) 16%, transparent) 46%, transparent 56%); }
+.pg[data-aligned="true"] .pg-face { box-shadow: 0 0 26px -2px var(--pg-glow), inset 0 0 18px -5px var(--pg-glow); }
+/* A tilt moves one edge: that edge is lit. */
+.pg-edge { position: absolute; border-radius: 3px; background: var(--gold-light); box-shadow: 0 0 10px 1px color-mix(in oklab, var(--gold) 80%, transparent); opacity: 0; transition: opacity 0.4s; }
+.pg-edge[data-side="top"] { left: 9px; right: 9px; top: -1px; height: 3px; }
+.pg-edge[data-side="bottom"] { left: 9px; right: 9px; bottom: -1px; height: 3px; }
+.pg-edge[data-side="left"] { top: 9px; bottom: 9px; left: -1px; width: 3px; }
+.pg-edge[data-side="right"] { top: 9px; bottom: 9px; right: -1px; width: 3px; }
+.pg[data-edge="top"] .pg-edge[data-side="top"], .pg[data-edge="bottom"] .pg-edge[data-side="bottom"], .pg[data-edge="left"] .pg-edge[data-side="left"], .pg[data-edge="right"] .pg-edge[data-side="right"] { opacity: 1; }
+.pg[data-guide="tilt-forward"] { --pg-from: rotateX(-22deg); }
+.pg[data-guide="tilt-back"] { --pg-from: rotateX(22deg); }
+.pg[data-guide="tilt-left"] { --pg-from: rotateY(24deg); }
+.pg[data-guide="tilt-right"] { --pg-from: rotateY(-24deg); }
+.pg[data-guide="rotate-left"] { --pg-from: rotateZ(28deg); }
+.pg[data-guide="rotate-right"] { --pg-from: rotateZ(-28deg); }
+.pg[data-guide="slide-left"] { --pg-from: translateX(36px); }
+.pg[data-guide="slide-right"] { --pg-from: translateX(-36px); }
+.pg[data-guide="slide-forward"] { --pg-from: translateY(36px); }
+.pg[data-guide="slide-back"] { --pg-from: translateY(-36px); }
+.pg[data-guide="closer"] { --pg-from: translateZ(38px); }
+.pg[data-guide="farther"] { --pg-from: translateZ(-30px); }
+.pg[data-moving="true"] .pg-phone { animation: pg-move 2.8s cubic-bezier(0.6, 0, 0.2, 1) infinite; }
+@keyframes pg-move {
+  0% { transform: translateZ(40px) var(--pg-from); opacity: 0; }
+  8%, 20% { transform: translateZ(40px) var(--pg-from); opacity: 1; }
+  64%, 90% { transform: translateZ(40px); opacity: 1; }
+  100% { transform: translateZ(40px); opacity: 0; }
+}
+.pg[data-kind="neutral"] .pg-phone { animation: pg-float 3.6s ease-in-out infinite; }
+@keyframes pg-float { 0%, 100% { transform: translateZ(34px); } 50% { transform: translateZ(48px); } }
+/* The arrow draws itself in step with the phone's movement. */
+.pg-arrow { position: absolute; inset: 0; width: 100%; height: 100%; stroke: var(--gold-light); stroke-width: 1.6; filter: drop-shadow(0 0 4px color-mix(in oklab, var(--gold) 70%, transparent)); }
+.pg-arrow-shaft { stroke-dasharray: 1; animation: pg-shaft 2.8s cubic-bezier(0.6, 0, 0.2, 1) infinite; }
+.pg-arrow-head { animation: pg-head 2.8s ease infinite; }
+@keyframes pg-shaft { 0%, 14% { stroke-dashoffset: 1; opacity: 0; } 20% { stroke-dashoffset: 1; opacity: 1; } 58%, 90% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes pg-head { 0%, 50% { opacity: 0; } 60%, 90% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- Progress ---------- */
+.view-progress { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.view-step { display: flex; flex-direction: column; gap: 6px; font-size: 9.5px; letter-spacing: 0.2em; text-transform: uppercase; color: color-mix(in oklab, var(--muted-foreground) 74%, transparent); transition: color 0.5s; }
+.view-step::before { content: ""; height: 2px; border-radius: 2px; background: var(--border); transition: background 0.5s; }
+.view-step[data-state="current"] { color: var(--foreground); }
+.view-step[data-state="current"]::before { background: var(--foreground); }
+.view-step[data-state="done"] { color: var(--confirm); }
+.view-step[data-state="done"]::before { background: var(--confirm); }
+.meter { height: 2px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--ice); transition: width 0.2s linear; }
+
+/* ---------- View transition demonstration ---------- */
+/* The frame is stationary; only the hand inside it moves. Plays once, then rests on the next pose. */
+.pose-demo { position: relative; min-height: 8rem; overflow: hidden; border-radius: 24px; border: 1px solid var(--border); background: var(--camera-surface); container-type: size; perspective: 900px; isolation: isolate; }
+.pose-layer { position: absolute; inset: 0; transform-origin: 50% 58%; will-change: transform, opacity; }
+/* The photograph fills the frame, but never crops more than 10% above and below or 3% at the sides, so every fingertip stays in view on short screens. */
+.pose-layer { --pw: min(max(100cqw, 75cqh), 93.75cqh, 106.4cqw); }
+.pose-layer .camera-scene { width: var(--pw); height: calc(var(--pw) * 4 / 3); margin-left: calc(var(--pw) / -2); margin-top: calc(var(--pw) * -2 / 3); }
+.pose-layer .camera-image { mask-image: linear-gradient(to right, transparent, #000 9%, #000 91%, transparent), linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent); mask-composite: intersect; }
+.pose-layer[data-role="from"] { animation: pose-out 3.8s both; }
+.pose-layer[data-role="to"] { animation: pose-in 3.8s both; }
+@keyframes pose-out {
+  0%, 24% { opacity: 1; transform: none; filter: blur(0); animation-timing-function: cubic-bezier(0.45, 0, 0.25, 1); }
+  66%, 100% { opacity: 0; transform: translate3d(calc(var(--turn) * 3%), 2%, 0) rotateY(calc(var(--roll) * -14deg)) rotate(calc(var(--turn) * 9deg)) scale(0.97); filter: blur(6px); }
+}
+@keyframes pose-in {
+  0%, 32% { opacity: 0; transform: translate3d(calc(var(--turn) * -3%), -2%, 0) rotateY(calc(var(--roll) * 14deg)) rotate(calc(var(--turn) * -9deg)) scale(1.03); filter: blur(6px); animation-timing-function: cubic-bezier(0.3, 0, 0.15, 1); }
+  78%, 100% { opacity: 1; transform: none; filter: blur(0); }
+}
+.pose-coin { animation: pose-coin 3.8s ease-out both; }
+@keyframes pose-coin { 0%, 80% { opacity: 0; scale: 1.4; } 96%, 100% { opacity: 1; scale: 1; } }
+.pose-replay { position: absolute; right: 0.6rem; bottom: 0.6rem; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid color-mix(in oklab, var(--silver) 34%, transparent); border-radius: 999px; color: var(--foreground); background: color-mix(in oklab, var(--background) 62%, transparent); backdrop-filter: blur(8px); cursor: pointer; transition: border-color 0.3s; }
+.pose-replay:hover { border-color: color-mix(in oklab, var(--silver) 80%, transparent); }
+
+/* ---------- Design review panel (deliberately unlike the customer UI) ---------- */
+.demo-panel { background: var(--panel); border-color: color-mix(in oklab, var(--silver) 30%, transparent); font-size: 12px; }
+.demo-section { border-top: 1px dashed color-mix(in oklab, var(--silver) 26%, transparent); padding: 14px 16px; }
+.demo-heading { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted-foreground); margin-bottom: 10px; }
+.demo-btn { min-height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; font-size: 11.5px; line-height: 1.2; color: var(--foreground); background: color-mix(in oklab, var(--foreground) 4%, transparent); cursor: pointer; text-align: center; transition: background 0.2s, border-color 0.2s; }
+.demo-btn:hover { border-color: color-mix(in oklab, var(--silver) 70%, transparent); }
+.demo-btn[aria-pressed="true"] { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.demo-readout { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; line-height: 1.7; color: var(--muted-foreground); }
+.demo-readout b { font-weight: 500; color: var(--foreground); }
+.demo-edge { display: grid; place-items: center; min-height: 26px; border: 1px dashed color-mix(in oklab, var(--silver) 40%, transparent); border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted-foreground); }
+.demo-edge[data-lit="true"] { border-style: solid; border-color: var(--foreground); color: var(--foreground); }
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter, .coin-guide, .camera-shake, .coin-ring, .coin-ring::after, .pose-coin { animation: none !important; }
+  .coin-ring[data-state="recognized"]::after { display: none; }
+  .check-ring circle, .check-ring path { animation: none; stroke-dashoffset: 0; }
+  /* Static explanation: the phone rests in its wrong pose beside the target outline, with the arrow fully drawn. */
+  .pg[data-moving="true"] .pg-phone { animation: none; transform: translateZ(40px) var(--pg-from); }
+  .pg[data-kind="neutral"] .pg-phone { animation: none; }
+  .pg-arrow-shaft, .pg-arrow-head { animation: none; }
+  .fit-target[data-state="confirmed"] { animation: none; }
+  .camera-sweep { animation: none; background: none; mask: none; padding: 0; box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--confirm) 70%, transparent); }
+  /* No movement: the next pose is simply shown. */
+  .pose-layer[data-role="to"] { animation: none; }
+  .pose-layer[data-role="from"], .pose-replay { display: none; }
+  .camera-scene, .gold-layer, .camera-image { transition: none; }
+}
+
+/* ---- Live camera (Milestone 1C build) -------------------------------------------------------------------------
+ * The real preview fills the camera box like the prototype's photograph, but is never transformed. The gold sheet
+ * follows each engine result, so its transition is kept short: a long one would trail the real coin on screen. */
+.camera-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--camera-surface); transition: filter 0.3s linear; }
+.camera[data-live="true"] .camera-scene { transition: transform 0.08s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .camera-video { transition: none; }
+}
+
+/* Tester-only diagnostics overlay (?diag). */
+.diag { position: absolute; right: 0.6rem; top: max(4.2rem, calc(env(safe-area-inset-top) + 3.4rem)); z-index: 40; max-width: calc(100% - 1.2rem); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; line-height: 1.55; color: var(--foreground); }
+.diag-toggle { display: block; margin-left: auto; border: 1px dashed color-mix(in oklab, var(--silver) 45%, transparent); border-radius: 6px; padding: 0.2rem 0.5rem; background: oklch(0.1 0.006 240 / 0.78); color: var(--foreground); cursor: pointer; }
+.diag-body { margin-top: 0.3rem; width: 17.5rem; max-width: 100%; border: 1px dashed color-mix(in oklab, var(--silver) 40%, transparent); border-radius: 8px; padding: 0.5rem 0.6rem; background: oklch(0.1 0.006 240 / 0.82); backdrop-filter: blur(6px); }
+.diag-body b { font-weight: 600; color: var(--gold-light); }
+.diag-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem; }
+.diag-actions button { min-height: 30px; border: 1px solid var(--border); border-radius: 6px; padding: 0 0.55rem; background: color-mix(in oklab, var(--foreground) 6%, transparent); color: var(--foreground); cursor: pointer; }

@@ -11,6 +11,8 @@ COPY frontend/package.json frontend/package-lock.json ./
 COPY frontend/scripts ./scripts
 RUN npm ci
 COPY frontend/ ./
+# Coolify passes the deployed commit; the positioning test page (m1c.html) writes it into every test report.
+ARG SOURCE_COMMIT=unknown
 RUN npm run build
 
 # ---- Stage 2: runtime ----------------------------------------------------------------------
